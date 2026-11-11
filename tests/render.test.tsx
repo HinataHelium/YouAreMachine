@@ -1,0 +1,55 @@
+import { renderToString } from 'react-dom/server'
+import { describe, expect, it } from 'vitest'
+import App from '../src/App'
+import { A0Level } from '../src/ui/A0Level'
+import { A5Level } from '../src/ui/A5Level'
+
+/**
+ * 渲染冒烟测试。
+ *
+ * 不需要 jsdom：直接服务端渲染成字符串。只要组件树里有一个 undefined 访问、
+ * 一个非法 hook 用法、一个写错的属性，这里就会当场炸。
+ * 它证明不了"动画好看"，但能证明"页面不会白屏"。
+ */
+describe('界面渲染', () => {
+  it('首页：标题、板块、关卡入口都在', () => {
+    const html = plain(renderToString(<App />))
+    expect(html).toContain('YOU ARE MACHINE')
+    expect(html).toContain('密码学')
+    expect(html).toContain('成为字节')
+    expect(html).toContain('一轮')
+  })
+
+  it('首页：AES 自检徽章显示与 FIPS-197 一致', () => {
+    const html = plain(renderToString(<App />))
+    expect(html).toContain('与 FIPS-197 附录 B 一致')
+  })
+
+  it('A0：矩阵 16 格全空，进度从 0 开始', () => {
+    const html = plain(renderToString(<A0Level onExit={() => {}} />))
+    expect(html).toContain('成为字节')
+    expect(count(html, 'cell-empty')).toBe(16)
+    expect(html).toContain('0/16')
+    expect(count(html, 'buffer-byte')).toBe(16)
+  })
+
+  it('A5：四个阶段、轮密钥、S-box 表都渲染出来', () => {
+    const html = plain(renderToString(<A5Level onExit={() => {}} />))
+    expect(html).toContain('SubBytes')
+    expect(html).toContain('ShiftRows')
+    expect(html).toContain('MixColumns')
+    expect(html).toContain('AddRoundKey')
+    expect(html).toContain('0/40')
+    expect(count(html, 'sbox-cell')).toBe(256)
+    // 起点三件套：明文 / 轮密钥 0 / 起点
+    expect(html).toContain('起点 = 明文 ⊕ 轮密钥 0')
+  })
+})
+
+function plain(html: string): string {
+  return html.replace(/<!-- -->/g, '')
+}
+
+function count(html: string, needle: string): number {
+  return html.split(needle).length - 1
+}

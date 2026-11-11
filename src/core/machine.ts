@@ -68,8 +68,14 @@ export interface Machine<S, O extends Op, E> {
   /** 确定性初始化：同 seed + 同配置 ⇒ 同状态 */
   init(seed: string, assist: AssistConfig): S
 
-  /** 此刻合法的微操作集合（= 判分的答案空间） */
-  legal(state: S): readonly O[]
+  /**
+   * 此刻可作用的目标集合。
+   *
+   * 对"无取值"的操作（如确认某一行位移），这里就是完整答案空间；
+   * 对"要填值"的操作（如填一个字节），这里只列出**可作用的目标**，
+   * 具体取值由 step 校验 —— 不可能把 256 种取值全枚举出来当"合法操作"。
+   */
+  legal(state: S): readonly Op[]
 
   /** 完美执行下的规范下一步；通关后返回 null */
   expected(state: S): O | null

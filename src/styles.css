@@ -39,13 +39,15 @@ body {
 }
 
 .shell {
-  max-width: 1080px;
+  max-width: 1120px;
   margin: 0 auto;
-  padding: 56px 24px 64px;
+  padding: 48px 24px 72px;
   display: flex;
   flex-direction: column;
-  gap: 40px;
+  gap: 36px;
 }
+
+/* ---------- 首页 ---------- */
 
 .hero h1 {
   margin: 8px 0 12px;
@@ -113,6 +115,79 @@ body {
   border-color: rgba(79, 227, 208, 0.45);
 }
 
+.section-head {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 16px;
+  flex-wrap: wrap;
+  margin-bottom: 12px;
+}
+
+.section-head h2 {
+  margin: 0;
+  font-size: 16px;
+  letter-spacing: 0.08em;
+  color: #eaf7fb;
+}
+
+.levels {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(196px, 1fr));
+  gap: 10px;
+}
+
+.level-card {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 2px;
+  text-align: left;
+  padding: 12px 14px;
+  border: 1px solid var(--line-soft);
+  background: rgba(6, 19, 27, 0.7);
+  color: var(--ink);
+  font-family: var(--mono);
+  border-radius: 2px;
+  cursor: not-allowed;
+  opacity: 0.55;
+}
+
+.level-card-ready {
+  opacity: 1;
+  cursor: pointer;
+  border-color: var(--line);
+}
+
+.level-card-ready:hover {
+  border-color: var(--cyan);
+  background: rgba(79, 227, 208, 0.06);
+}
+
+.level-code {
+  font-size: 10.5px;
+  letter-spacing: 0.18em;
+  color: var(--cyan);
+}
+
+.level-title {
+  font-size: 14px;
+}
+
+.level-tagline {
+  font-size: 11.5px;
+  color: var(--ink-dim);
+  line-height: 1.5;
+}
+
+.level-meta {
+  margin-top: 4px;
+  font-size: 10.5px;
+  color: var(--ink-dim);
+}
+
+/* ---------- 通用面板 ---------- */
+
 .panel {
   border: 1px solid var(--line);
   background: rgba(6, 19, 27, 0.82);
@@ -134,6 +209,11 @@ body {
   margin: 4px 0 0;
   color: var(--ink-dim);
   font-size: 12px;
+  line-height: 1.6;
+}
+
+.hint strong {
+  color: var(--ink);
 }
 
 .inputs {
@@ -142,7 +222,7 @@ body {
   gap: 12px;
 }
 
-label {
+.inputs label {
   display: flex;
   flex-direction: column;
   gap: 6px;
@@ -150,7 +230,7 @@ label {
   color: var(--ink-dim);
 }
 
-input {
+.inputs input {
   background: #031018;
   border: 1px solid var(--line);
   color: var(--ink);
@@ -161,7 +241,7 @@ input {
   outline: none;
 }
 
-input:focus {
+.inputs input:focus {
   border-color: var(--cyan);
   box-shadow: 0 0 0 3px rgba(79, 227, 208, 0.12);
 }
@@ -210,52 +290,6 @@ input:focus {
   gap: 10px;
 }
 
-.matrix {
-  margin: 0;
-  border: 1px solid var(--line-soft);
-  padding: 8px;
-  background: #04121a;
-}
-
-.matrix-accent {
-  border-color: rgba(79, 227, 208, 0.5);
-}
-
-.matrix figcaption {
-  font-size: 10.5px;
-  letter-spacing: 0.1em;
-  color: var(--ink-dim);
-  margin-bottom: 6px;
-  text-align: center;
-}
-
-.cells {
-  display: grid;
-  grid-template-columns: repeat(4, 1fr);
-  gap: 2px;
-}
-
-.cell {
-  display: block;
-  text-align: center;
-  font-size: 12.5px;
-  padding: 3px 2px;
-  min-width: 30px;
-  background: rgba(20, 56, 74, 0.28);
-  color: #d6f2f8;
-}
-
-.matrix-small .cell {
-  font-size: 11px;
-  min-width: 26px;
-  padding: 2px 1px;
-}
-
-.matrix-accent .cell {
-  background: rgba(79, 227, 208, 0.16);
-  color: #d9fffa;
-}
-
 .rounds {
   border-top: 1px solid var(--line-soft);
   padding-top: 14px;
@@ -274,7 +308,7 @@ input:focus {
 
 .rounds-grid {
   display: grid;
-  grid-template-columns: repeat(auto-fill, minmax(132px, 1fr));
+  grid-template-columns: repeat(auto-fill, minmax(126px, 1fr));
   gap: 8px;
 }
 
@@ -296,4 +330,649 @@ input:focus {
   padding-top: 16px;
   color: var(--ink-dim);
   font-size: 11.5px;
+}
+
+/* ---------- 按钮 ---------- */
+
+.btn {
+  font-family: var(--mono);
+  font-size: 12px;
+  padding: 6px 12px;
+  border: 1px solid var(--line);
+  background: rgba(10, 26, 36, 0.9);
+  color: var(--ink);
+  border-radius: 2px;
+  cursor: pointer;
+  transition:
+    border-color 120ms ease,
+    background 120ms ease;
+}
+
+.btn:hover:not(:disabled) {
+  border-color: var(--cyan);
+}
+
+.btn:disabled {
+  opacity: 0.4;
+  cursor: not-allowed;
+}
+
+.btn-primary {
+  border-color: rgba(79, 227, 208, 0.55);
+  background: rgba(79, 227, 208, 0.14);
+  color: #d9fffa;
+}
+
+.btn-ghost {
+  background: transparent;
+  color: var(--ink-dim);
+}
+
+.btn-row {
+  display: flex;
+  gap: 8px;
+}
+
+/* ---------- 矩阵 ---------- */
+
+.matrix {
+  margin: 0;
+  border: 1px solid var(--line-soft);
+  padding: 8px;
+  background: #04121a;
+  border-radius: 2px;
+}
+
+.matrix-accent {
+  border-color: rgba(79, 227, 208, 0.5);
+}
+
+.matrix figcaption {
+  font-size: 10.5px;
+  letter-spacing: 0.1em;
+  color: var(--ink-dim);
+  margin-bottom: 6px;
+  text-align: center;
+}
+
+.matrix-grid {
+  display: grid;
+  grid-template-columns: 26px repeat(4, minmax(30px, 1fr));
+  gap: 2px;
+}
+
+.axis {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  font-size: 9.5px;
+  color: var(--ink-dim);
+  letter-spacing: 0.04em;
+}
+
+.corner {
+  color: var(--line);
+}
+
+.cell {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  min-height: 30px;
+  padding: 0;
+  background: rgba(20, 56, 74, 0.28);
+  color: #d6f2f8;
+  font-family: var(--mono);
+  font-size: 12.5px;
+  border: 1px solid transparent;
+  border-radius: 1px;
+  transition:
+    background 140ms ease,
+    border-color 140ms ease;
+}
+
+.cell-value {
+  display: block;
+  animation: value-swap 180ms ease-out;
+}
+
+.cell-empty .cell-value {
+  color: var(--line);
+}
+
+.cell-clickable {
+  cursor: pointer;
+}
+
+.cell-clickable:hover {
+  border-color: rgba(79, 227, 208, 0.5);
+  background: rgba(79, 227, 208, 0.08);
+}
+
+.cell-selected {
+  border-color: var(--cyan);
+  background: rgba(79, 227, 208, 0.18);
+}
+
+.cell-marked {
+  border-color: rgba(240, 180, 41, 0.6);
+  background: rgba(240, 180, 41, 0.1);
+}
+
+.cell-done {
+  background: rgba(79, 227, 208, 0.07);
+  color: var(--ink-dim);
+}
+
+.cell-hint {
+  border-color: rgba(79, 227, 208, 0.65);
+  border-style: dashed;
+}
+
+.cell-wrong {
+  border-color: var(--red);
+  background: rgba(255, 107, 107, 0.16);
+  animation: shake 220ms ease-in-out 2;
+}
+
+.cell-pulse {
+  animation: cell-flash 420ms ease-out;
+}
+
+.matrix-accent .cell {
+  background: rgba(79, 227, 208, 0.12);
+  color: #d9fffa;
+}
+
+.matrix-compact .cell {
+  min-height: 24px;
+  font-size: 11px;
+}
+
+.matrix-compact .matrix-grid {
+  grid-template-columns: 22px repeat(4, minmax(24px, 1fr));
+}
+
+@keyframes value-swap {
+  from {
+    opacity: 0;
+    transform: translateY(5px) scale(0.92);
+  }
+  to {
+    opacity: 1;
+    transform: none;
+  }
+}
+
+@keyframes cell-flash {
+  0% {
+    background: rgba(79, 227, 208, 0.55);
+  }
+  100% {
+    background: rgba(20, 56, 74, 0.28);
+  }
+}
+
+@keyframes shake {
+  0%,
+  100% {
+    transform: none;
+  }
+  25% {
+    transform: translateX(-3px);
+  }
+  75% {
+    transform: translateX(3px);
+  }
+}
+
+/* ---------- 关卡 ---------- */
+
+.level {
+  display: flex;
+  flex-direction: column;
+  gap: 18px;
+}
+
+.level-head {
+  display: flex;
+  justify-content: space-between;
+  align-items: flex-start;
+  gap: 20px;
+  flex-wrap: wrap;
+  border-bottom: 1px solid var(--line);
+  padding-bottom: 16px;
+}
+
+.level-head h2 {
+  margin: 4px 0 6px;
+  font-size: clamp(20px, 2.6vw, 28px);
+  letter-spacing: -0.01em;
+  color: #eaf7fb;
+}
+
+.level-head-right {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  align-items: flex-end;
+}
+
+.level-body {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(280px, 360px);
+  gap: 20px;
+  align-items: start;
+}
+
+.stage {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+
+.side {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+
+.side-block {
+  border: 1px solid var(--line-soft);
+  padding: 12px 14px;
+  background: rgba(6, 19, 27, 0.7);
+}
+
+.side-block h3 {
+  margin: 0 0 6px;
+  font-size: 11.5px;
+  letter-spacing: 0.14em;
+  color: var(--cyan);
+  font-weight: 500;
+}
+
+.side-block p {
+  margin: 0 0 8px;
+  font-size: 12.5px;
+  color: var(--ink-dim);
+  line-height: 1.65;
+}
+
+.side-block code {
+  color: var(--ink);
+}
+
+.toggle {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  font-size: 12.5px;
+  color: var(--ink);
+  cursor: pointer;
+}
+
+.op-panel {
+  border: 1px solid var(--line);
+  background: rgba(6, 19, 27, 0.82);
+  padding: 16px;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  min-height: 220px;
+}
+
+.op-panel h3 {
+  margin: 0;
+  font-size: 12px;
+  letter-spacing: 0.16em;
+  color: var(--cyan);
+  font-weight: 500;
+}
+
+.op-row {
+  display: flex;
+  align-items: flex-end;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+
+/* ---------- 进度 / 阶段 ---------- */
+
+.progress {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+
+.progress-bar {
+  width: 160px;
+  height: 5px;
+  background: var(--line-soft);
+  overflow: hidden;
+  border-radius: 999px;
+}
+
+.progress-fill {
+  height: 100%;
+  background: var(--cyan);
+  transition: width 240ms ease;
+}
+
+.progress-text {
+  font-size: 11.5px;
+  color: var(--ink-dim);
+  min-width: 54px;
+}
+
+.phase-steps {
+  display: grid;
+  grid-template-columns: repeat(4, 1fr);
+  gap: 8px;
+  list-style: none;
+  margin: 0;
+  padding: 0;
+}
+
+.phase-step {
+  position: relative;
+  border: 1px solid var(--line-soft);
+  padding: 8px 10px;
+  display: flex;
+  flex-direction: column;
+  gap: 1px;
+  background: rgba(6, 19, 27, 0.5);
+}
+
+.phase-index {
+  font-size: 10px;
+  color: var(--ink-dim);
+  letter-spacing: 0.14em;
+}
+
+.phase-label {
+  font-size: 12.5px;
+}
+
+.phase-detail {
+  font-size: 10.5px;
+  color: var(--ink-dim);
+  line-height: 1.4;
+}
+
+.phase-active {
+  border-color: var(--cyan);
+  background: rgba(79, 227, 208, 0.08);
+}
+
+.phase-active .phase-label {
+  color: var(--cyan);
+}
+
+.phase-done {
+  border-color: rgba(79, 227, 208, 0.28);
+  opacity: 0.75;
+}
+
+.phase-todo {
+  opacity: 0.5;
+}
+
+/* ---------- 待放置字节条 ---------- */
+
+.buffer {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  padding: 10px;
+  border: 1px solid var(--line-soft);
+  background: rgba(4, 18, 26, 0.8);
+}
+
+.buffer-byte {
+  font-size: 12px;
+  padding: 3px 8px;
+  border: 1px solid var(--line-soft);
+  color: var(--ink-dim);
+  border-radius: 1px;
+}
+
+.buffer-byte.is-placed {
+  opacity: 0.3;
+  text-decoration: line-through;
+}
+
+.buffer-byte.is-active {
+  border-color: var(--cyan);
+  color: var(--cyan);
+  background: rgba(79, 227, 208, 0.12);
+}
+
+/* ---------- S-box 表 ---------- */
+
+.sbox {
+  border: 1px solid var(--line);
+  background: rgba(4, 18, 26, 0.8);
+  padding: 12px;
+  overflow-x: auto;
+}
+
+.sbox-head {
+  display: flex;
+  align-items: baseline;
+  gap: 12px;
+  margin-bottom: 8px;
+  font-size: 11.5px;
+  color: var(--ink-dim);
+  letter-spacing: 0.12em;
+}
+
+.sbox-head code {
+  color: var(--cyan);
+  letter-spacing: 0.04em;
+}
+
+.sbox-grid {
+  display: grid;
+  grid-template-columns: 22px repeat(16, minmax(18px, 1fr));
+  gap: 1px;
+  min-width: 520px;
+}
+
+.sbox-cell {
+  font-family: var(--mono);
+  font-size: 9.5px;
+  padding: 2px 0;
+  border: 1px solid transparent;
+  background: transparent;
+  color: var(--ink-dim);
+  border-radius: 1px;
+  cursor: default;
+}
+
+.sbox-cell-clickable {
+  cursor: pointer;
+}
+
+.sbox-cell-clickable:hover {
+  background: rgba(79, 227, 208, 0.16);
+  color: var(--ink);
+}
+
+.sbox-hit {
+  background: var(--cyan);
+  color: #04121a;
+  font-weight: 700;
+  box-shadow: 0 0 12px rgba(79, 227, 208, 0.7);
+}
+
+/* ---------- 提示 / 复盘 ---------- */
+
+.callout {
+  display: flex;
+  gap: 10px;
+  align-items: baseline;
+  flex-wrap: wrap;
+  border: 1px solid var(--line);
+  border-left-width: 3px;
+  padding: 9px 12px;
+  font-size: 12.5px;
+  background: rgba(10, 26, 36, 0.75);
+  color: var(--ink-dim);
+}
+
+.callout strong {
+  color: var(--ink);
+  font-weight: 500;
+}
+
+.callout-info {
+  border-left-color: var(--cyan);
+}
+
+.callout-error {
+  border-left-color: var(--red);
+  color: #ffc9c9;
+}
+
+.callout-ok {
+  border-left-color: #6ee7a8;
+}
+
+.recap {
+  border: 1px solid rgba(79, 227, 208, 0.45);
+  background: rgba(79, 227, 208, 0.06);
+  padding: 16px 18px;
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+
+.recap h3 {
+  margin: 0;
+  font-size: 13px;
+  letter-spacing: 0.18em;
+  color: var(--cyan);
+  font-weight: 500;
+}
+
+.recap dl {
+  margin: 0;
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(180px, 1fr));
+  gap: 10px 18px;
+}
+
+.recap dt {
+  font-size: 10.5px;
+  letter-spacing: 0.12em;
+  color: var(--ink-dim);
+}
+
+.recap dd {
+  margin: 2px 0 0;
+  font-size: 12.5px;
+  color: var(--ink);
+  word-break: break-all;
+}
+
+.recap-actions {
+  display: flex;
+  gap: 8px;
+}
+
+/* ---------- 输入 ---------- */
+
+.hex-field {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  font-size: 10.5px;
+  letter-spacing: 0.1em;
+  color: var(--ink-dim);
+}
+
+.hex-input {
+  width: 68px;
+  background: #031018;
+  border: 1px solid var(--line);
+  color: var(--cyan);
+  font-family: var(--mono);
+  font-size: 15px;
+  letter-spacing: 0.14em;
+  padding: 6px 8px;
+  text-align: center;
+  border-radius: 2px;
+  outline: none;
+}
+
+.hex-input:focus {
+  border-color: var(--cyan);
+  box-shadow: 0 0 0 3px rgba(79, 227, 208, 0.12);
+}
+
+.hex-input:disabled {
+  opacity: 0.4;
+}
+
+/* ---------- 列混合演算 ---------- */
+
+.mix-breakdown {
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+  border: 1px solid var(--line-soft);
+  padding: 8px;
+  background: rgba(4, 18, 26, 0.7);
+  font-size: 11px;
+}
+
+.mix-row {
+  display: flex;
+  justify-content: space-between;
+  gap: 10px;
+  color: var(--ink-dim);
+}
+
+.mix-formula {
+  letter-spacing: 0.04em;
+}
+
+.mix-result {
+  color: var(--cyan);
+}
+
+/* ---------- 起点说明 ---------- */
+
+.origin {
+  border: 1px solid var(--line-soft);
+  background: rgba(6, 19, 27, 0.7);
+  padding: 12px 14px;
+}
+
+.origin summary {
+  cursor: pointer;
+  font-size: 12px;
+  color: var(--ink-dim);
+  letter-spacing: 0.1em;
+}
+
+.origin summary:hover {
+  color: var(--cyan);
+}
+
+.origin-grid {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 10px;
+  margin: 12px 0 8px;
+}
+
+@media (max-width: 820px) {
+  .level-body {
+    grid-template-columns: 1fr;
+  }
+
+  .phase-steps {
+    grid-template-columns: repeat(2, 1fr);
+  }
 }
