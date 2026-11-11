@@ -26,7 +26,7 @@ export const LEVELS: readonly LevelEntry[] = [
     title: 'GF(2⁸) 实验室',
     tagline: 'xtime、有限域乘法、求逆',
     minutes: 10,
-    ready: false,
+    ready: true,
   },
   {
     id: 'a2',
@@ -42,7 +42,7 @@ export const LEVELS: readonly LevelEntry[] = [
     title: '查表',
     tagline: '16×16 定位训练',
     minutes: 5,
-    ready: false,
+    ready: true,
   },
   {
     id: 'a4',

@@ -8,8 +8,10 @@ import {
 } from '../chapters/a5-round'
 import { toHex } from '../core/hex'
 import { ASSIST_GUIDED, runToEnd } from '../core/machine'
+import { BitHeader, BitXor } from './BitXor'
 import { Matrix } from './Matrix'
 import { SboxTable } from './SboxTable'
+import { type ShiftAnim, ShiftBoard } from './ShiftBoard'
 import { Callout, HexInput, Progress, Recap, randomSeed, usePulses } from './shared'
 
 const START_SEED = 'round-one'
@@ -38,6 +40,7 @@ export function A5Level({ onExit }: { onExit: () => void }) {
   const [ops, setOps] = useState(0)
   const [auto, setAuto] = useState(0)
   const [pulses, firePulses] = usePulses()
+  const [shiftAnim, setShiftAnim] = useState<ShiftAnim | null>(null)
 
   const phase = state.phase
   const solved = phase === 'done'
@@ -119,6 +122,23 @@ export function A5Level({ onExit }: { onExit: () => void }) {
     })
   }
 
+  function pickRow(row: number) {
+    if (solved || phase !== 'shift') return
+    if (state.flags[row]) return
+    setSelected(row)
+  }
+
+  /**
+   * 先落状态，再放动画：动画渲染的是"位移前"的那 4 个字节，
+   * 滑到位之后画面正好等于新状态，动画结束时切回静态渲染不会有跳变。
+   */
+  function applyShift(offset: number) {
+    if (selected === null) return
+    const from = [0, 1, 2, 3].map((column) => state.state[selected + 4 * column] as number)
+    const ok = dispatch({ kind: 'shift', row: selected, offset })
+    if (ok) setShiftAnim({ row: selected, offset, from })
+  }
+
   function trustRest() {
     const run = runToEnd(a5Round, state)
     const final = run.states.at(-1)
@@ -179,27 +199,29 @@ export function A5Level({ onExit }: { onExit: () => void }) {
 
       <div className="level-body">
         <div className="stage">
-          <Matrix
-            cells={state.state}
-            caption="当前状态"
-            selected={phase === 'sub' || phase === 'ark' ? selected : null}
-            marked={
-              phase === 'shift' && selected !== null
-                ? rowCells(selected)
-                : phase === 'mix' && selected !== null
-                  ? columnCells(selected)
-                  : []
-            }
-            done={doneCells(state)}
-            wrong={wrongCells}
-            pulses={pulses}
-            onPick={solved ? undefined : handlePick}
-          />
+          {phase === 'shift' ? (
+            <ShiftBoard
+              cells={state.state}
+              selected={selected}
+              done={state.flags.flatMap((flag, row) => (flag ? [row] : []))}
+              anim={shiftAnim}
+              onPick={pickRow}
+              onAnimationEnd={() => setShiftAnim(null)}
+            />
+          ) : (
+            <Matrix
+              cells={state.state}
+              caption="当前状态"
+              selected={phase === 'sub' || phase === 'ark' ? selected : null}
+              marked={phase === 'mix' && selected !== null ? columnCells(selected) : []}
+              done={doneCells(state)}
+              wrong={wrongCells}
+              pulses={pulses}
+              onPick={solved ? undefined : handlePick}
+            />
+          )}
           {phase === 'ark' ? (
             <Matrix cells={state.roundKey1} caption="轮密钥 1" compact accent />
-          ) : null}
-          {phase === 'shift' ? (
-            <Matrix cells={state.phaseInput} caption="位移前（本阶段输入）" compact />
           ) : null}
         </div>
 
@@ -245,7 +267,7 @@ export function A5Level({ onExit }: { onExit: () => void }) {
 
           {phase === 'shift' ? (
             selected === null ? (
-              <p className="hint">点矩阵里任意格子，会选中它所在的整行。</p>
+              <p className="hint">点上面任意一行，选中它，然后决定左移几位。</p>
             ) : (
               <>
                 <p className="hint">第 {selected} 行应该循环左移几个字节？</p>
@@ -255,12 +277,13 @@ export function A5Level({ onExit }: { onExit: () => void }) {
                       key={offset}
                       type="button"
                       className="btn"
-                      onClick={() => dispatch({ kind: 'shift', row: selected, offset })}
+                      onClick={() => applyShift(offset)}
                     >
                       左移 {offset}
                     </button>
                   ))}
                 </div>
+                <p className="hint">滑出去的那几格会从右端接回来 —— 这就是"循环"位移。</p>
               </>
             )
           ) : null}
@@ -320,13 +343,18 @@ export function A5Level({ onExit }: { onExit: () => void }) {
 
           {phase === 'ark' ? (
             selected === null ? (
-              <p className="hint">点一个格子，把它和右边的轮密钥异或。</p>
+              <p className="hint">
+                点一个格子，把它和轮密钥逐位异或。右边已经列出比特，照着看就行。
+              </p>
             ) : (
               <>
-                <p className="hint">
-                  0x{toHex([state.phaseInput[selected] as number])} ⊕ 0x
-                  {toHex([state.roundKey1[selected] as number])} = ?
-                </p>
+                <BitHeader />
+                <BitXor
+                  a={state.phaseInput[selected] as number}
+                  b={state.roundKey1[selected] as number}
+                  guess={value.length === 2 ? Number.parseInt(value, 16) : null}
+                />
+                <p className="hint">异或就是逐位比较：不同得 1，相同得 0，不进位。</p>
                 <div className="op-row">
                   <HexInput
                     key={selected}
@@ -427,10 +455,6 @@ function cellsOf(op: A5Op): number[] {
     default:
       return [0, 1, 2, 3].map((k) => k + 4 * op.column)
   }
-}
-
-function rowCells(row: number): number[] {
-  return [0, 1, 2, 3].map((k) => row + 4 * k)
 }
 
 function columnCells(column: number): number[] {

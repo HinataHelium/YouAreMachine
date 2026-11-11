@@ -2,6 +2,8 @@ import { renderToString } from 'react-dom/server'
 import { describe, expect, it } from 'vitest'
 import App from '../src/App'
 import { A0Level } from '../src/ui/A0Level'
+import { A1Level } from '../src/ui/A1Level'
+import { A3Level } from '../src/ui/A3Level'
 import { A5Level } from '../src/ui/A5Level'
 
 /**
@@ -40,9 +42,27 @@ describe('界面渲染', () => {
     expect(html).toContain('MixColumns')
     expect(html).toContain('AddRoundKey')
     expect(html).toContain('0/40')
-    expect(count(html, 'sbox-cell')).toBe(256)
+    expect(countMatches(html, /class="sbox-cell/g)).toBe(256)
     // 起点三件套：明文 / 轮密钥 0 / 起点
     expect(html).toContain('起点 = 明文 ⊕ 轮密钥 0')
+  })
+
+  it('A1：任务卡、代数面板、比特面板', () => {
+    const html = plain(renderToString(<A1Level onExit={() => {}} />))
+    expect(html).toContain('GF(2⁸) 实验室')
+    expect(html).toContain('代数结构')
+    expect(html).toContain('第 1 / 6 题')
+    expect(html).toContain('bitxor')
+    // 第一题是加法，必须有逐位异或面板
+    expect(count(html, 'bitxor-row')).toBeGreaterThanOrEqual(3)
+  })
+
+  it('A3：输入提示与 256 格表', () => {
+    const html = plain(renderToString(<A3Level onExit={() => {}} />))
+    expect(html).toContain('查表训练')
+    expect(html).toContain('0/10')
+    expect(countMatches(html, /class="sbox-cell/g)).toBe(256)
+    expect(html).toContain('prompt-value')
   })
 })
 
@@ -52,4 +72,8 @@ function plain(html: string): string {
 
 function count(html: string, needle: string): number {
   return html.split(needle).length - 1
+}
+
+function countMatches(html: string, pattern: RegExp): number {
+  return html.match(pattern)?.length ?? 0
 }

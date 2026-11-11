@@ -18,7 +18,8 @@ export function SboxTable({
   disabled,
 }: {
   input?: number | null
-  onPick?: (value: number) => void
+  /** 第一个参数是表里的值，第二个是格子下标（= 该格对应的输入字节） */
+  onPick?: (value: number, cell: number) => void
   disabled?: boolean
 }) {
   const highlightRow = input === null ? -1 : input >> 4
@@ -59,7 +60,7 @@ export function SboxTable({
                   type="button"
                   className={classes.join(' ')}
                   disabled={!onPick || disabled}
-                  onClick={onPick ? () => onPick(value) : undefined}
+                  onClick={onPick ? () => onPick(value, index) : undefined}
                   title={`输入 0x${rowLabel}${columnLabel} → 输出 0x${toHex([value])}`}
                 >
                   {toHex([value])}

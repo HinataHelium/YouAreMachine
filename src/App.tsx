@@ -1,21 +1,28 @@
 import { useState } from 'react'
 import { A0Level } from './ui/A0Level'
+import { A1Level } from './ui/A1Level'
+import { A3Level } from './ui/A3Level'
 import { A5Level } from './ui/A5Level'
 import { Home } from './ui/Home'
 
-type Screen = 'home' | 'a0' | 'a5'
+type Screen = 'home' | 'a0' | 'a1' | 'a3' | 'a5'
+
+const LEVEL_SCREENS = ['a0', 'a1', 'a3', 'a5'] as const
 
 export default function App() {
   const [screen, setScreen] = useState<Screen>('home')
 
   function open(id: string) {
-    if (id === 'a0' || id === 'a5') setScreen(id)
+    const matched = LEVEL_SCREENS.find((entry) => entry === id)
+    if (matched) setScreen(matched)
   }
 
   return (
     <main className="shell">
       {screen === 'home' ? <Home onOpen={open} /> : null}
       {screen === 'a0' ? <A0Level onExit={() => setScreen('home')} /> : null}
+      {screen === 'a1' ? <A1Level onExit={() => setScreen('home')} /> : null}
+      {screen === 'a3' ? <A3Level onExit={() => setScreen('home')} /> : null}
       {screen === 'a5' ? <A5Level onExit={() => setScreen('home')} /> : null}
     </main>
   )
