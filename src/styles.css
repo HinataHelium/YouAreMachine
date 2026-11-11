@@ -1091,7 +1091,8 @@ body {
 
 .shift-strip.is-animating {
   width: 200%;
-  animation: row-slide 460ms cubic-bezier(0.22, 0.61, 0.36, 1);
+  /* forwards：先停在末态，等 React 换成静态渲染再撤 transform，避免闪回原位 */
+  animation: row-slide 460ms cubic-bezier(0.22, 0.61, 0.36, 1) forwards;
 }
 
 .shift-strip.is-animating .shift-cell {
