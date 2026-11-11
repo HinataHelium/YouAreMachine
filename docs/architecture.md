@@ -54,49 +54,49 @@ UI 里没有"标准答案提示框"，只有**你作为这台机器此刻可以�
 ```ts
 /** 一次微操作：玩家作为机器执行的一个原子动作 */
 export interface Op {
-  readonly kind: string;
-  readonly [param: string]: unknown;
+  readonly kind: string
+  readonly [param: string]: unknown
 }
 
 /** 渲染层只读的纯数据视图模型 */
-export type ViewModel = { readonly [field: string]: unknown };
+export type ViewModel = { readonly [field: string]: unknown }
 
 export interface Machine<S, O extends Op, E> {
   /** 章节 + 关卡标识，如 "aes.round" */
-  readonly id: string;
+  readonly id: string
 
   /** 确定性初始化：同 seed + 同配置 ⇒ 同状态 */
-  init(seed: string, assist: AssistConfig): S;
+  init(seed: string, assist: AssistConfig): S
 
   /** 此刻合法的微操作集合（= 判分的答案空间） */
-  legal(s: S): readonly O[];
+  legal(s: S): readonly O[]
 
   /** 完美执行下的规范下一步；用于提示、自动演示、参考轨迹 */
-  expected(s: S): O | null;
+  expected(s: S): O | null
 
   /** 推进。错误用返回值表达，不抛异常 */
-  step(s: S, op: O): StepResult<S, E>;
+  step(s: S, op: O): StepResult<S, E>
 
   /** 终局判定 */
-  status(s: S): 'running' | 'solved' | 'failed';
+  status(s: S): 'running' | 'solved' | 'failed'
 
   /** 纯数据视图模型 */
-  view(s: S): ViewModel;
+  view(s: S): ViewModel
 
   /** 从当前状态到通关的参考轨迹（分歧定位 / 复盘 / 考试生成用） */
-  reference(s: S): { ops: readonly O[]; events: readonly E[] };
+  reference(s: S): { ops: readonly O[]; events: readonly E[] }
 }
 
 export type StepResult<S, E> =
   | { ok: true; state: S; events: readonly E[]; auto?: boolean; phaseChanged?: boolean }
-  | { ok: false; misstep: Misstep; state: S };
+  | { ok: false; misstep: Misstep; state: S }
 
 export interface Misstep {
   /** illegal: 物理上做不到 | wrong-value: 做到了但值错 | wrong-target: 选错了作用对象 */
-  kind: 'illegal' | 'wrong-value' | 'wrong-target';
-  message: string;
+  kind: 'illegal' | 'wrong-value' | 'wrong-target'
+  message: string
   /** 第一次与参考轨迹分歧的 op 序号，用于"你从这一步开始错" */
-  divergenceAt?: number;
+  divergenceAt?: number
 }
 ```
 
@@ -109,10 +109,10 @@ export interface Misstep {
 
 真实机器你喂它错数据，它不会抗议，它会照做并输出垃圾。这比"答错就打回"更真实，也更难。
 
-| 模式 | 行为 | 适用 |
-| --- | --- | --- |
-| **Strict**（默认） | 不在 `legal` 集合里的操作被拒绝，状态不前进。属于"你作为这台机器做不到这件事" | 学习期 |
-| **Faithful** | 形状合法就接受，值错也照做，最后密文对不上 | 进阶 / 考试 |
+| 模式               | 行为                                                                          | 适用        |
+| ------------------ | ----------------------------------------------------------------------------- | ----------- |
+| **Strict**（默认） | 不在 `legal` 集合里的操作被拒绝，状态不前进。属于"你作为这台机器做不到这件事" | 学习期      |
+| **Faithful**       | 形状合法就接受，值错也照做，最后密文对不上                                    | 进阶 / 考试 |
 
 两种模式下都有**分歧定位**：核保证 `reference()` 可得，逐 op 比对当前轨迹与参考轨迹，第一个不同处即"你第一次开始出错的地方"，直接高亮到具体格子/具体位。这比一句"错误"有用得多，也是本作的核心反馈机制。
 
@@ -122,12 +122,12 @@ export interface Misstep {
 
 "第一次玩跟着看，后面可以跳过"不是一句口号，而是一个配置矩阵：
 
-| 等级 | S-box / 查表 | 提示 | 跳过粒度 | 计时 | 判分 |
-| --- | --- | --- | --- | --- | --- |
-| L1 引导 | 自动高亮，必须点确认 | 全程 | 不允许 | 无 | 不计 |
-| L2 练习 | 可点表 | 3 秒后高亮 | 按层（整行/整列） | 无 | 计 |
-| L3 标准 | 可点表 | 无 | 按轮 | 有 | 计 |
-| L4 考试 | 关闭 | 无 | 不允许 | 有 | 计 |
+| 等级    | S-box / 查表         | 提示       | 跳过粒度          | 计时 | 判分 |
+| ------- | -------------------- | ---------- | ----------------- | ---- | ---- |
+| L1 引导 | 自动高亮，必须点确认 | 全程       | 不允许            | 无   | 不计 |
+| L2 练习 | 可点表               | 3 秒后高亮 | 按层（整行/整列） | 无   | 计   |
+| L3 标准 | 可点表               | 无         | 按轮              | 有   | 计   |
+| L4 考试 | 关闭                 | 无         | 不允许            | 有   | 计   |
 
 实现上，"跳过"= 对剩余部分调用 `expected()` 自动步进，并给每个事件打 `auto: true`。A5 的可审计性由此免费获得。
 
@@ -139,17 +139,17 @@ export interface Misstep {
 
 ### 6.1 候选对比
 
-| | TS + React（Web） | Godot 4 | Rust + wgpu | Unity |
-| --- | --- | --- | --- | --- |
-| 迭代速度 | **极快**（HMR） | 快 | 慢 | 中 |
-| 大量文本/排版/公式 | **强**（DOM + KaTeX） | 中（自绘 RichText） | 弱 | 中 |
-| 二维图解动画 | **强**（SVG + Motion） | **强**（内置 Tween/AnimationPlayer） | 中（自写） | 强 |
-| 模拟核可测试性 | **强**（纯 TS + Vitest） | 中（GUT） | 强 | 中 |
-| 分发 | URL / itch.io / 静态托管 | 多平台导出 | 原生 | 多平台 |
-| 触摸/移动端 | 好（响应式） | 好 | 差 | 好 |
-| 三维/物理 | 中（Three.js 可补） | **强** | 强 | 强 |
-| 单人开发负担 | **低** | 低 | 高 | 中 |
-| 音频 | WebAudio 程序化合成 | 内置 | 需自建 | 内置 |
+|                    | TS + React（Web）        | Godot 4                              | Rust + wgpu | Unity  |
+| ------------------ | ------------------------ | ------------------------------------ | ----------- | ------ |
+| 迭代速度           | **极快**（HMR）          | 快                                   | 慢          | 中     |
+| 大量文本/排版/公式 | **强**（DOM + KaTeX）    | 中（自绘 RichText）                  | 弱          | 中     |
+| 二维图解动画       | **强**（SVG + Motion）   | **强**（内置 Tween/AnimationPlayer） | 中（自写）  | 强     |
+| 模拟核可测试性     | **强**（纯 TS + Vitest） | 中（GUT）                            | 强          | 中     |
+| 分发               | URL / itch.io / 静态托管 | 多平台导出                           | 原生        | 多平台 |
+| 触摸/移动端        | 好（响应式）             | 好                                   | 差          | 好     |
+| 三维/物理          | 中（Three.js 可补）      | **强**                               | 强          | 强     |
+| 单人开发负担       | **低**                   | 低                                   | 高          | 中     |
+| 音频               | WebAudio 程序化合成      | 内置                                 | 需自建      | 内置   |
 
 ### 6.2 建议：TypeScript + React + Vite，Web 优先
 
@@ -167,19 +167,19 @@ export interface Misstep {
 
 ### 6.4 技术栈清单（若采纳 6.2）
 
-| 用途 | 选型 | 备注 |
-| --- | --- | --- |
-| 构建 | Vite + TypeScript（strict） | 无 SSR，纯 SPA |
-| UI | React 19 | 函数组件 + hooks |
-| 状态 | Zustand（外壳） + 核内纯 reducer | 不引 Redux |
-| 动画 | Motion（framer-motion 后继） + CSS transition | 由 trace 事件驱动 |
-| 图解 | 手写 SVG 组件 | 矩阵/转子/流水线都是 SVG |
-| 特效 | Canvas 2D（少量） | 光效、扫线，绝不承载语义 |
-| 数学公式 | KaTeX | RSA 讲解必备 |
-| 校验 | Zod | seed / 存档 schema |
-| 测试 | Vitest（核） + Playwright（端到端） | 向量测试必须进 CI |
-| 规范 | Biome（lint + format） | 比 ESLint+Prettier 快且单一工具 |
-| CI | GitHub Actions | typecheck / lint / test 三绿才可合并 |
+| 用途     | 选型                                          | 备注                                 |
+| -------- | --------------------------------------------- | ------------------------------------ |
+| 构建     | Vite + TypeScript（strict）                   | 无 SSR，纯 SPA                       |
+| UI       | React 19                                      | 函数组件 + hooks                     |
+| 状态     | Zustand（外壳） + 核内纯 reducer              | 不引 Redux                           |
+| 动画     | Motion（framer-motion 后继） + CSS transition | 由 trace 事件驱动                    |
+| 图解     | 手写 SVG 组件                                 | 矩阵/转子/流水线都是 SVG             |
+| 特效     | Canvas 2D（少量）                             | 光效、扫线，绝不承载语义             |
+| 数学公式 | KaTeX                                         | RSA 讲解必备                         |
+| 校验     | Zod                                           | seed / 存档 schema                   |
+| 测试     | Vitest（核） + Playwright（端到端）           | 向量测试必须进 CI                    |
+| 规范     | Biome（lint + format）                        | 比 ESLint+Prettier 快且单一工具      |
+| CI       | GitHub Actions                                | typecheck / lint / test 三绿才可合并 |
 
 **美术方向建议：程序化生成的"技术蓝图"风格。**
 深色底、等宽字体、青/琥珀双色高亮、网格与刻度。优点：零美术资产成本、和"机器视角"叙事一致、缩放不失真、任何状态都能用颜色+形状表达。拟物复古（机械打字机、辉光管）也行，但资产成本高。
@@ -225,16 +225,16 @@ you-are-machine/
 
 ## 8. 决策日志（待定稿）
 
-| ID | 事项 | 建议 | 状态 |
-| --- | --- | --- | --- |
-| D-001 | 语言与框架 | TypeScript + React + Vite | **待定** |
-| D-002 | 视角与视觉 | 2D 技术蓝图风格，SVG 为主 | **待定** |
-| D-003 | 分发形态 | 纯 Web 优先，Tauri 后置 | 待定 |
-| D-004 | 首版范围 | AES 单章打通到"能玩" | **待定** |
-| D-005 | 公式渲染 | KaTeX（RSA 章节必需） | 待定 |
-| D-006 | 音频 | WebAudio 程序化合成，无音频资源 | 待定 |
-| D-007 | 界面语言 | 中文优先，文案与代码分离以备英文 | 待定 |
-| D-008 | 玩家画像 | 假设：懂编程但没系统学过密码学/体系结构 | **待定** |
+| ID    | 事项       | 结论                                                       | 状态     |
+| ----- | ---------- | ---------------------------------------------------------- | -------- |
+| D-001 | 语言与框架 | **TypeScript + React + Vite**（npm，非 pnpm，本机无 pnpm） | ✅ 已定  |
+| D-002 | 视角与视觉 | **2D 技术蓝图风格**，SVG 为主，Canvas 只做特效             | ✅ 已定  |
+| D-003 | 分发形态   | 纯 Web 优先，Tauri 后置                                    | 待定     |
+| D-004 | 首版范围   | **AES 单章打通到"能玩"**                                   | ✅ 已定  |
+| D-005 | 公式渲染   | KaTeX（RSA 章节必需）                                      | 待定     |
+| D-006 | 音频       | WebAudio 程序化合成，无音频资源                            | 待定     |
+| D-007 | 界面语言   | 中文优先，文案与代码分离以备英文                           | 待定     |
+| D-008 | 玩家画像   | 假设：懂编程但没系统学过密码学/体系结构                    | **待定** |
 
 D-008 会反向影响 §5 的默认辅助等级，必须先定。
 
@@ -242,10 +242,10 @@ D-008 会反向影响 §5 的默认辅助等级，必须先定。
 
 ## 9. 风险
 
-| 风险 | 说明 | 对策 |
-| --- | --- | --- |
-| 内容密度劝退 | AES 一轮 16 次查表 ×10 轮 = 160 次操作，没人受得了 | 粒度分级（§5）+ 末轮前允许"信任剩余" |
-| 架构过度设计 | 协议还没跑通就先抽四层 | 先打通 AES 一章，再回头抽公共层 |
-| "真实"与"可玩"打架 | 严格照真则冗长，简化则失真 | 用 A4 划线：原理不简化，粒度可简化 |
-| 美术成本 | 图解类游戏容易被"不够好看"卡住 | 程序化几何风格，先跑通再谈美化 |
-| 方向摇摆 | 中途想转三维/换引擎 | 守住 `domains/` 平台无关，换壳不换核 |
+| 风险               | 说明                                               | 对策                                 |
+| ------------------ | -------------------------------------------------- | ------------------------------------ |
+| 内容密度劝退       | AES 一轮 16 次查表 ×10 轮 = 160 次操作，没人受得了 | 粒度分级（§5）+ 末轮前允许"信任剩余" |
+| 架构过度设计       | 协议还没跑通就先抽四层                             | 先打通 AES 一章，再回头抽公共层      |
+| "真实"与"可玩"打架 | 严格照真则冗长，简化则失真                         | 用 A4 划线：原理不简化，粒度可简化   |
+| 美术成本           | 图解类游戏容易被"不够好看"卡住                     | 程序化几何风格，先跑通再谈美化       |
+| 方向摇摆           | 中途想转三维/换引擎                                | 守住 `domains/` 平台无关，换壳不换核 |

@@ -1,6 +1,6 @@
 # You Are Machine
 
-> You don't play a machine. You *are* the machine.
+> You don't play a machine. You _are_ the machine.
 
 一个"扮演机器"的硬核解谜/教学游戏。玩家不是操作界面的人，而是那台正在运行的机器本身：
 
@@ -18,23 +18,49 @@
 
 ## 四大板块
 
-| 板块 | 内容 |
-| --- | --- |
-| 密码学 | AES（GF(2⁸)、S-box、密钥扩展、十轮）、RSA（同余、欧拉定理、扩展欧几里得、OAEP）、Enigma（插线板、转子、反射器、双重步进） |
-| 网络世界 | 三次握手、四次挥手、TIME_WAIT、TLS 证书链、浏览器事件循环与任务队列 |
-| 系统底层 | 用户态/内核态、陷入与 IDT、五级流水线与冒险、ROB 与乱序提交 |
-| 形式语法 | 0/1/2/3 型文法、DFA/PDA/LBA/图灵机、词法分析、LR 分析表、AST、解释执行 |
+| 板块     | 内容                                                                                                                      |
+| -------- | ------------------------------------------------------------------------------------------------------------------------- |
+| 密码学   | AES（GF(2⁸)、S-box、密钥扩展、十轮）、RSA（同余、欧拉定理、扩展欧几里得、OAEP）、Enigma（插线板、转子、反射器、双重步进） |
+| 网络世界 | 三次握手、四次挥手、TIME_WAIT、TLS 证书链、浏览器事件循环与任务队列                                                       |
+| 系统底层 | 用户态/内核态、陷入与 IDT、五级流水线与冒险、ROB 与乱序提交                                                               |
+| 形式语法 | 0/1/2/3 型文法、DFA/PDA/LBA/图灵机、词法分析、LR 分析表、AST、解释执行                                                    |
 
 ## 现状
 
 - [x] 仓库初始化、LF 换行符规范
-- [ ] 语言 / 引擎 / 架构定稿（见 `docs/architecture.md` §6）
-- [ ] **密码学 · AES**（设计已完成待评审：`docs/chapters/crypto-aes.md`）
+- [x] 架构与引擎定稿：TypeScript + React + Vite，2D 技术蓝图风格
+- [x] 统一机器协议（`src/core/machine.ts`）+ 确定性 PRNG，玩具机器测试通
+- [x] AES 纯逻辑核：GF(2⁸)、S-box 现算、密钥扩展、加解密、逐轮 trace
+- [x] FIPS-197 附录 B/C 向量测试全绿
+- [ ] AES 交互关卡 A0–A9（进行中）
 - [ ] 密码学 · RSA
 - [ ] 密码学 · Enigma
 - [ ] 网络世界
 - [ ] 系统底层
 - [ ] 形式语法
+
+## 开发
+
+```bash
+npm install        # 缓存固定在仓库内，见 .npmrc
+npm run dev        # http://localhost:5173
+npm run check      # typecheck + lint + test
+npm run build
+```
+
+两条本机环境注意事项：
+
+- npm 默认缓存目录在用户目录下，受限环境不可写，故 `.npmrc` 把 cache 指向仓库内 `.npm-cache/`（已 gitignore）。
+- Vitest 用 `threads` 池：默认的 `forks` 池需要 `child_process` + IPC 命名管道，受限环境会 `EPERM`。
+
+## 测试
+
+`tests/` 下的向量测试是本项目"真实性"的唯一验收标准，改核心逻辑后必须全绿：
+
+- FIPS-197 Appendix C.1 / C.2 / C.3：AES-128 / 192 / 256 加解密
+- FIPS-197 Appendix B：完整示例
+- FIPS-197 Appendix A.1：密钥扩展前两轮
+- GF(2⁸) 全域性质、S-box 置换性与非线性
 
 ## 文档
 

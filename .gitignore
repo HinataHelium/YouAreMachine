@@ -15,6 +15,8 @@ out/
 .turbo/
 .cache/
 .eslintcache
+# npm 缓存落在仓库内（沙箱允许写工作区，不允许写用户目录）
+.npm-cache/
 
 # 测试与覆盖率
 coverage/
