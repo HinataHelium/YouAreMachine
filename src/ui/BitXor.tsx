@@ -1,10 +1,17 @@
 import { toHex } from '../core/hex'
 import { bitsOf } from '../domains/aes'
 
+const BIT_POSITIONS = [0, 1, 2, 3, 4, 5, 6, 7]
+
+export interface BitOperand {
+  readonly label: string
+  readonly value: number
+}
+
 /**
  * 按位异或面板。
  *
- * 异或是最容易被"心算"糊弄过去的操作，所以这里把两个操作数拆成 8 列比特对齐摆开，
+ * 异或是最容易被"心算"糊弄过去的操作，所以这里把操作数拆成 8 列比特对齐摆开，
  * 让"逐位、不进位"这件事变成可以看见的。
  */
 export function BitXor({
@@ -15,51 +22,86 @@ export function BitXor({
 }: {
   a: number
   b: number
-  /** 玩家当前输入的值，会实时显示成比特 */
   guess?: number | null
-  /** 引导模式下直接给出答案行 */
   reveal?: boolean
 }) {
-  const aBits = bitsOf(a)
-  const bBits = bitsOf(b)
-  const result = a ^ b
+  return (
+    <BitStack
+      rows={[
+        { label: 'a', value: a },
+        { label: '⊕', value: b },
+      ]}
+      guess={guess}
+      reveal={reveal}
+    />
+  )
+}
+
+/** 任意多个操作数的逐位异或，用于 S-box 的仿射变换（6 个操作数） */
+export function BitStack({
+  rows,
+  guess = null,
+  reveal = false,
+  showCounts = false,
+}: {
+  rows: readonly BitOperand[]
+  guess?: number | null
+  reveal?: boolean
+  /** 显示每列 1 的个数：奇数为 1，偶数为 0，比逐行口算省力 */
+  showCounts?: boolean
+}) {
+  const result = rows.reduce((acc, row) => acc ^ row.value, 0)
   const shown = reveal ? result : guess
-  const shownBits = shown === null ? null : bitsOf(shown)
 
   return (
     <div className="bitxor">
-      <BitRow label="a" value={a} bits={aBits} />
-      <BitRow label="⊕" value={b} bits={bBits} />
+      {rows.map((row) => (
+        <BitRow key={row.label} label={row.label} value={row.value} bits={bitsOf(row.value)} />
+      ))}
+      {showCounts ? <CountRow rows={rows} /> : null}
       <div className="bitxor-rule" />
       <BitRow
         label="="
         value={shown}
-        bits={shownBits}
+        bits={shown === null ? null : bitsOf(shown)}
         tone={reveal ? 'reveal' : 'guess'}
-        marks={
-          shownBits === null
-            ? null
-            : aBits.map((bit, index) => (bit ^ (bBits[index] as number)) === 1)
-        }
       />
     </div>
   )
 }
 
-const BIT_POSITIONS = [0, 1, 2, 3, 4, 5, 6, 7]
+function CountRow({ rows }: { rows: readonly BitOperand[] }) {
+  return (
+    <div className="bitxor-row">
+      <span className="bitxor-label">1 的个数</span>
+      <code className="bitxor-hex" />
+      <span className="bitxor-bits">
+        {BIT_POSITIONS.map((position) => {
+          const count = rows.reduce((sum, row) => sum + ((row.value >> (7 - position)) & 1), 0)
+          return (
+            <span
+              key={position}
+              className={count % 2 === 1 ? 'bit bit-on bit-count' : 'bit bit-count'}
+            >
+              {count}
+            </span>
+          )
+        })}
+      </span>
+    </div>
+  )
+}
 
 export function BitRow({
   label,
   value,
   bits,
   tone,
-  marks,
 }: {
   label: string
   value: number | null
   bits: number[] | null
   tone?: 'reveal' | 'guess'
-  marks?: boolean[] | null
 }) {
   return (
     <div className="bitxor-row">
@@ -71,7 +113,7 @@ export function BitRow({
           const classes = ['bit']
           if (bit === 1) classes.push('bit-on')
           if (bit === null) classes.push('bit-unknown')
-          if (marks?.[position] && tone === 'reveal') classes.push('bit-mark')
+          if (tone === 'reveal' && bit === 1) classes.push('bit-mark')
           return (
             <span key={position} className={classes.join(' ')}>
               {bit === null ? '?' : bit}
@@ -83,7 +125,7 @@ export function BitRow({
   )
 }
 
-/** 比特权重表头，放在面板上方，帮玩家建立 128→1 的方位感 */
+/** 比特权重表头，帮玩家建立 128→1 的方位感 */
 export function BitHeader() {
   return (
     <div className="bitxor-row bitxor-head">

@@ -3,6 +3,7 @@ import { describe, expect, it } from 'vitest'
 import App from '../src/App'
 import { A0Level } from '../src/ui/A0Level'
 import { A1Level } from '../src/ui/A1Level'
+import { A2Level } from '../src/ui/A2Level'
 import { A3Level } from '../src/ui/A3Level'
 import { A5Level } from '../src/ui/A5Level'
 
@@ -47,14 +48,23 @@ describe('界面渲染', () => {
     expect(html).toContain('起点 = 明文 ⊕ 轮密钥 0')
   })
 
-  it('A1：任务卡、代数面板、比特面板', () => {
+  it('A1：蓝图、任务卡、代数推导都在', () => {
     const html = plain(renderToString(<A1Level onExit={() => {}} />))
     expect(html).toContain('GF(2⁸) 实验室')
-    expect(html).toContain('代数结构')
+    expect(html).toContain('机器蓝图')
+    expect(html).toContain('你在这一层')
+    expect(html).toContain('为什么是这两种运算')
     expect(html).toContain('第 1 / 6 题')
-    expect(html).toContain('bitxor')
-    // 第一题是加法，必须有逐位异或面板
     expect(count(html, 'bitxor-row')).toBeGreaterThanOrEqual(3)
+  })
+
+  it('A2：推导任务卡与蓝图高亮在第 4 层', () => {
+    const html = plain(renderToString(<A2Level onExit={() => {}} />))
+    expect(html).toContain('从零推导 S-box')
+    expect(html).toContain('求逆元')
+    expect(html).toContain('0/8')
+    // 求逆阶段要能看到 3^k 表
+    expect(count(html, 'power-cell')).toBeGreaterThan(200)
   })
 
   it('A3：输入提示与 256 格表', () => {

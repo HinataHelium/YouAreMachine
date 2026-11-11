@@ -1,19 +1,32 @@
 import { useMemo, useState } from 'react'
-import { type A1State, a1Field, describe } from '../chapters/a1-field'
+import { type A1State, type A1TaskKind, a1Field, describe } from '../chapters/a1-field'
 import { toHex } from '../core/hex'
 import { ASSIST_GUIDED } from '../core/machine'
-import { bitsOf, MULTIPLICATIVE_ORDER, mulRounds, polyString, powerCycle } from '../domains/aes'
+import { bitsOf, MULTIPLICATIVE_ORDER, mulRounds, polyString } from '../domains/aes'
 import { BitHeader, BitRow, BitXor } from './BitXor'
+import { Blueprint } from './Blueprint'
+import { PowerTable } from './PowerTable'
 import { Callout, HexInput, Progress, Recap, randomSeed } from './shared'
 
 const START_SEED = 'lab-one'
-const NIBBLE_RANGE = [0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15]
+const LAYER_OF: Record<A1TaskKind, number> = { sum: 0, xtime: 1, mul: 2, inv: 3 }
+const LAYER_NAME: Record<number, string> = { 0: '加法', 1: '乘 x', 2: '乘法', 3: '求逆' }
+
+/** 每个任务为什么存在。看不懂题干时先读这一句。 */
+const WHY: Record<A1TaskKind, string> = {
+  sum: '目标是造一个 256 个元素、能做四则运算的系统。有限域的特征必须是素数，256 = 2⁸ 所以特征只能是 2 —— 于是 a + a = 0，加法被迫退化成逐位异或。不是你选了 XOR，是"每个元素都要有加法逆元"这件事逼出来的。',
+  xtime:
+    '乘以 x 就是把多项式每一项升一次。最高项 x⁷ 升上去变成 x⁸ 超界，用 m(x) 把 x⁸ 换回 x⁴+x³+x+1（0x1b）。所以"乘 x" = 左移一位 + 条件异或一次。',
+  mul: '任意乘数 b 都能拆成 2 的幂之和：b = Σbᵢxⁱ。所以 a ⊗ b 就是若干个 a·xⁱ 的异或和 —— 只要反复做 xtime 再按位累加，八轮就够。',
+  inv: 'AES 需要非线性，而域里最自然、最强的非线性就是取逆：a ↦ a⁻¹。由 a²⁵⁵ = 1 得 a⁻¹ = a²⁵⁴；用 3 的幂表则只是一次减法。',
+}
 
 export function A1Level({ onExit }: { onExit: () => void }) {
   const [seed, setSeed] = useState(START_SEED)
   const [state, setState] = useState<A1State>(() => a1Field.init(START_SEED, ASSIST_GUIDED))
   const [value, setValue] = useState('')
   const [error, setError] = useState<string | null>(null)
+  const [showBlueprint, setShowBlueprint] = useState(true)
 
   const task = state.tasks[state.index]
   const solved = !task
@@ -51,7 +64,7 @@ export function A1Level({ onExit }: { onExit: () => void }) {
           <p className="eyebrow">AES · A1</p>
           <h2>GF(2⁸) 实验室</h2>
           <p className="hint">
-            把字节当成 GF(2) 上的多项式算，而不是当成整数。加、乘、乘 x、求逆，各来一遍。
+            先看蓝图，再动手。你要造的不是一个算法，是一整套算术 —— 从比特开始往上搭。
           </p>
         </div>
         <div className="level-head-right">
@@ -61,6 +74,12 @@ export function A1Level({ onExit }: { onExit: () => void }) {
           </button>
         </div>
       </header>
+
+      <Blueprint
+        active={task ? LAYER_OF[task.kind] : undefined}
+        open={showBlueprint}
+        onToggle={() => setShowBlueprint((open) => !open)}
+      />
 
       {error ? <Callout tone="error">{error}</Callout> : null}
 
@@ -75,11 +94,18 @@ export function A1Level({ onExit }: { onExit: () => void }) {
                 <h3>{describe(task)}</h3>
               </div>
 
+              <div className="task-why">
+                <span className="layer-chip">
+                  第 {LAYER_OF[task.kind]} 层 · {LAYER_NAME[LAYER_OF[task.kind]]}
+                </span>
+                <p>{WHY[task.kind]}</p>
+              </div>
+
               {task.kind === 'sum' ? (
                 <>
                   <p className="hint">
-                    域加法就是逐位异或：同类项系数相加 mod 2，永不进位。多项式写法：
-                    <code> {polyString(task.a)} </code>+<code> {polyString(task.b)} </code>
+                    多项式写法：<code>{polyString(task.a)}</code> +{' '}
+                    <code>{polyString(task.b)}</code>，同类项系数相加 mod 2。
                   </p>
                   <BitHeader />
                   <BitXor a={task.a} b={task.b} guess={guess} />
@@ -90,10 +116,10 @@ export function A1Level({ onExit }: { onExit: () => void }) {
               {task.kind === 'xtime' ? (
                 <>
                   <p className="hint">
-                    乘 x 就是整体左移一位。最高位是 {bitsOf(task.a)[0]}，
+                    最高位是 {bitsOf(task.a)[0]}，
                     {(task.a & 0x80) !== 0
-                      ? ' 溢出 —— 要按 m(x) 折回，也就是 ⊕ 0x1b。'
-                      : ' 没有溢出，左移即可。'}
+                      ? ' 超界了 —— 按 m(x) 折回，⊕ 0x1b。'
+                      : ' 没超界，左移即可。'}
                   </p>
                   <div className="bitxor">
                     <BitRow label="a" value={task.a} bits={bitsOf(task.a)} />
@@ -118,9 +144,8 @@ export function A1Level({ onExit }: { onExit: () => void }) {
               {task.kind === 'inv' ? (
                 <>
                   <p className="hint">
-                    在下面的 3<sup>k</sup> 表里找到 0x{toHex([task.a])}，看它是 3 的几次幂；
-                    逆元就是 3 的 {MULTIPLICATIVE_ORDER} 减去该次数 次幂（因为 a<sup>255</sup> =
-                    1）。
+                    在下面的表里找到 0x{toHex([task.a])}，看它是 3 的几次幂 k；逆元就是 3 的{' '}
+                    {MULTIPLICATIVE_ORDER} − k 次幂。
                   </p>
                   <PowerTable />
                   <InputRow value={value} onChange={setValue} onSubmit={submitAnswer} />
@@ -195,9 +220,7 @@ function MulLab({ state, onDecide }: { state: A1State; onDecide: (take: boolean)
 
   return (
     <>
-      <p className="hint">
-        8 轮 shift-and-add：每一轮看乘数的最低位，是 1 就异或累加；然后把被乘数乘 x、乘数右移一位。
-      </p>
+      <p className="hint">八轮 shift-and-add。每一轮只看一件事：乘数的最低位是 1 还是 0。</p>
       <table className="mul-table">
         <thead>
           <tr>
@@ -271,113 +294,120 @@ function MulLab({ state, onDecide }: { state: A1State; onDecide: (take: boolean)
   )
 }
 
-function PowerTable() {
-  const cycle = useMemo(() => powerCycle(0x03), [])
-  return (
-    <div className="power-table">
-      <div className="power-head">
-        3<sup>k</sup> 表 · k = 0 … 254 · 3 = x + 1（生成元）
-      </div>
-      <div className="power-grid">
-        {NIBBLE_RANGE.map((row) => (
-          <PowerRow key={`row-${row}`} row={row} cycle={cycle} />
-        ))}
-      </div>
-    </div>
-  )
-}
-
-function PowerRow({ row, cycle }: { row: number; cycle: readonly number[] }) {
-  return (
-    <>
-      <span className="power-index">{row * 16}</span>
-      {NIBBLE_RANGE.map((column) => {
-        const exponent = row * 16 + column
-        const value = cycle[exponent]
-        if (value === undefined) return <span key={`k-${exponent}`} className="power-cell" />
-        return (
-          <span
-            key={`k-${exponent}`}
-            className="power-cell"
-            title={`3^${exponent} = 0x${toHex([value])}`}
-          >
-            {toHex([value])}
-          </span>
-        )
-      })}
-    </>
-  )
-}
-
+/**
+ * 代数推导。不列定义，只讲"为什么下一步只能是这样"。
+ * 每一步都是被上一步逼出来的 —— 这是这张面板唯一想传达的东西。
+ */
 function AlgebraPanel() {
   return (
     <>
       <div className="side-block">
-        <h3>代数结构</h3>
+        <h3>为什么是这两种运算</h3>
+        <p className="hint">按顺序读。每一步都只由前一步决定，没有"随便选的"。</p>
+      </div>
+
+      <div className="side-block">
         <details open>
-          <summary>1. GF(2) 与「特征 2」</summary>
+          <summary>0 · 目标：一个能做除法的 256 元系统</summary>
           <p>
-            GF(2) = {'{'}0, 1{'}'}，加法是异或、乘法是与。它是个域，而且 <code>1 + 1 = 0</code>。
-            这个"特征 2"导致所有加法都不进位，也导致 <code>a = -a</code>。
+            S-box 要靠「取逆元」拿非线性，而「每个非零元都有逆元」只在<b>域</b>里成立。
+            所以整章的目标是：在 256 个元素上造一个域。
           </p>
-          <p>一个字节就是 GF(2) 上一个 8 次以下的多项式，系数是它的 8 个比特。</p>
+          <p>
+            有限域的元素个数必须是素数幂 <code>pⁿ</code>。256 = 2⁸，所以只能是 GF(2⁸)， 特征{' '}
+            <code>p = 2</code>。这不是挑的，是算出来的。
+          </p>
+        </details>
+      </div>
+
+      <div className="side-block">
+        <details open>
+          <summary>1 · 加法为什么只能是异或</summary>
+          <p>
+            特征为 2 意味着 <code>1 + 1 = 0</code>，于是每个元素都是自己的相反数：
+            <code>a + a = 0</code>。加法不可能产生进位，只能是逐位异或。
+          </p>
+          <p>
+            反过来看：如果坚持用整数加法，<code>255 + 1</code> 会溢出，255 就没有加法逆元 ——
+            那就不是域，取逆元也无从谈起。
+          </p>
         </details>
       </div>
 
       <div className="side-block">
         <details>
-          <summary>2. 为什么要模一个不可约多项式</summary>
+          <summary>2 · 为什么不能直接用 0…255 的整数</summary>
           <p>
-            GF(2)[x] 只是多项式环，除法不封闭。模掉 <code>m(x)</code> 得到商环
-            GF(2)[x]/(m)，当且仅当 m 不可约时，这个商环才是域。
+            模 256 的整数不是域：2 没有逆元，还有零因子（<code>16 × 16 = 0</code>）。
+            所以「数」的编码必须换 —— 把字节看成 GF(2) 上的多项式，系数就是它的 8 个比特。
+          </p>
+        </details>
+      </div>
+
+      <div className="side-block">
+        <details>
+          <summary>3 · 乘法为什么是「多项式相乘再取模」</summary>
+          <p>
+            整数里 ℤ 不是域，模一个<b>素数</b>才得到域 ℤ/p。多项式环 GF(2)[x] 同理： 模一个
+            <b>不可约</b>多项式才得到域。
           </p>
           <p>
-            AES 取 <code>m(x) = x⁸ + x⁴ + x³ + x + 1</code>（0x11B）。它在 GF(2) 上不可约：
+            AES 取 <code>m(x) = x⁸ + x⁴ + x³ + x + 1</code>（0x11B）。它不可约：
             <code>m(0) = m(1) = 1</code> 排除了 x 与 x+1，再排除所有二次、三次因式即可。
           </p>
-          <p className="hint">反例：模 x⁸ 的话，x 没有逆元，整个结构塌成一个环而不是域。</p>
-        </details>
-      </div>
-
-      <div className="side-block">
-        <details>
-          <summary>3. 乘法群是循环群（这里有个坑）</summary>
           <p>
-            非零元素在乘法下构成 {MULTIPLICATIVE_ORDER} 阶群，{MULTIPLICATIVE_ORDER} = 3 · 5 · 17，
-            而且是循环群。
-          </p>
-          <p>
-            <strong>但 x 不是生成元。</strong> AES 的 m(x) 不可约却不本原：<code>ord(x) = 51</code>
-            ， x 只生成 51 个元素的子群。所以做对数表必须拿 <code>x + 1 = 0x03</code>{' '}
-            当底，它的阶才是 255。
+            取模保证结果次数 &lt; 8，于是乘积仍然是一个字节 —— 封闭性保住了。 若 m
+            可约，商环里会冒出零因子，除法当场失效。
           </p>
         </details>
       </div>
 
       <div className="side-block">
         <details>
-          <summary>4. 逆元与对数表</summary>
+          <summary>4 · 于是「乘 x」长成了左移 + 条件异或</summary>
           <p>
-            由拉格朗日定理 <code>a²⁵⁵ = 1</code>，所以 <code>a⁻¹ = a²⁵⁴</code>。这是最直接的算法。
+            乘 x 就是每项升一次：<code>x⁶ → x⁷</code>。最高项 <code>x⁷ · x = x⁸</code> 超界， 按
+            m(x) 换回：<code>x⁸ ≡ x⁴ + x³ + x + 1</code>，字节表示就是 <code>0x1b</code>。
           </p>
-          <p>
-            更快的是对数表：若 <code>a = 3ᵏ</code>，则 <code>a⁻¹ = 3^(255-k)</code>。
-            乘法被降维成指数加法 —— 这就是"群同构"的实用价值。
-          </p>
+          <p>合起来一条规则：左移一位，最高位是 1 就异或 0x1b。这就是 xtime。</p>
         </details>
       </div>
 
       <div className="side-block">
         <details>
-          <summary>5. 顺带一提：弗罗贝尼乌斯</summary>
+          <summary>5 · 任意乘法 = 一串 xtime 的异或</summary>
           <p>
-            <code>φ(a) = a²</code> 是 GF(2⁸) 的域自同构，且是 GF(2)-线性的：
-            <code>(a+b)² = a² + b²</code>。
+            <code>b = Σ bᵢxⁱ</code>，所以 <code>a ⊗ b = ⊕ᵢ (bᵢ ? a·xⁱ : 0)</code>。 八轮：看 b
+            的最低位、决定是否累加、a 升一次、b 右移一位。
           </p>
           <p className="hint">
-            S-box 那个"先求逆、再仿射"的结构给了它极强的非线性，但也正因为代数结构太干净，
-            才被插值攻击和代数攻击长期盯上 —— AES 靠轮数和密钥扩展把它救回来。
+            每一轮的判断都由 b 的最低位唯一决定 —— 机器没有自由意志，你也不该有。
           </p>
+        </details>
+      </div>
+
+      <div className="side-block">
+        <details>
+          <summary>6 · 求逆为什么是 S-box 的地基</summary>
+          <p>
+            域里每个非零元都有唯一逆元，<code>a ↦ a⁻¹</code> 是整个域上非线性最强的映射之一，
+            所以拿它当 S-box 的核心。
+          </p>
+          <p>
+            由拉格朗日定理 <code>a²⁵⁵ = 1</code>，故 <code>a⁻¹ = a²⁵⁴</code>；用对数表更快：
+            <code>a = 3ᵏ ⇒ a⁻¹ = 3^(255−k)</code> —— 乘法被降维成指数减法。
+          </p>
+        </details>
+      </div>
+
+      <div className="side-block">
+        <details>
+          <summary>7 · 附：为什么对数表的底必须是 0x03</summary>
+          <p>
+            AES 的 m(x) 不可约但<b>不本原</b>：<code>ord(x) = 51</code>，x 只生成 51 个元素的子群；
+            而 <code>ord(x + 1) = 255</code>。所以底数只能取 0x03。
+          </p>
+          <p className="hint">255 = 3 · 5 · 17，51 = 3 · 17。差一个因子 5，就覆盖不满整个群。</p>
         </details>
       </div>
     </>

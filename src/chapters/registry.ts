@@ -34,7 +34,7 @@ export const LEVELS: readonly LevelEntry[] = [
     title: '从零推导 S-box',
     tagline: '逆元 + 仿射变换，点亮 256 格',
     minutes: 25,
-    ready: false,
+    ready: true,
   },
   {
     id: 'a3',

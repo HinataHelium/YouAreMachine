@@ -1332,3 +1332,211 @@ body {
     grid-template-columns: repeat(2, 1fr);
   }
 }
+
+/* ---------- 机器蓝图 ---------- */
+
+.blueprint {
+  border: 1px solid var(--line);
+  background: rgba(6, 19, 27, 0.82);
+  padding: 14px 18px;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.blueprint-head {
+  display: flex;
+  justify-content: space-between;
+  align-items: flex-start;
+  gap: 16px;
+}
+
+.blueprint-title {
+  font-size: 12px;
+  letter-spacing: 0.2em;
+  color: var(--cyan);
+}
+
+.blueprint-list {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+}
+
+.bp-layer {
+  position: relative;
+  display: grid;
+  grid-template-columns: 32px 1fr;
+  gap: 12px;
+  padding: 5px 0;
+}
+
+.bp-layer::before {
+  content: "";
+  position: absolute;
+  left: 15px;
+  top: 0;
+  bottom: 0;
+  width: 1px;
+  background: var(--line-soft);
+}
+
+.bp-layer:first-child::before {
+  top: 50%;
+}
+
+.bp-layer:last-child::before {
+  bottom: 50%;
+}
+
+.bp-index {
+  position: relative;
+  z-index: 1;
+  width: 26px;
+  height: 26px;
+  border-radius: 50%;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  font-size: 11px;
+  color: var(--ink-dim);
+  background: #04121a;
+  border: 1px solid var(--line-soft);
+  justify-self: center;
+  align-self: start;
+  margin-top: 2px;
+}
+
+.bp-body {
+  display: flex;
+  flex-direction: column;
+  gap: 1px;
+}
+
+.bp-title {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  font-size: 13px;
+  color: var(--ink);
+}
+
+.bp-formula {
+  font-size: 11px;
+  color: var(--ink-dim);
+  letter-spacing: 0.02em;
+}
+
+.bp-detail {
+  font-size: 10.5px;
+  color: var(--line);
+  line-height: 1.5;
+}
+
+.bp-here {
+  font-style: normal;
+  font-size: 9.5px;
+  letter-spacing: 0.12em;
+  color: #04121a;
+  background: var(--cyan);
+  padding: 1px 7px;
+  border-radius: 999px;
+}
+
+.bp-layer.is-below {
+  opacity: 0.55;
+}
+
+.bp-layer.is-active .bp-index {
+  border-color: var(--cyan);
+  color: var(--cyan);
+  box-shadow: 0 0 0 3px rgba(79, 227, 208, 0.12);
+}
+
+.bp-layer.is-active .bp-title {
+  color: var(--cyan);
+}
+
+.bp-layer.is-active .bp-formula {
+  color: var(--ink);
+}
+
+.blueprint-foot {
+  border-top: 1px solid var(--line-soft);
+  padding-top: 6px;
+}
+
+/* ---------- 任务说明 ---------- */
+
+.task-why {
+  border-left: 2px solid var(--cyan);
+  padding: 2px 0 2px 12px;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.task-why p {
+  margin: 0;
+  font-size: 12.5px;
+  color: var(--ink);
+  line-height: 1.75;
+}
+
+.layer-chip {
+  align-self: flex-start;
+  font-size: 10px;
+  letter-spacing: 0.12em;
+  color: var(--cyan);
+  border: 1px solid rgba(79, 227, 208, 0.4);
+  padding: 1px 8px;
+  border-radius: 999px;
+}
+
+.bit-count {
+  font-size: 9px;
+  color: var(--amber);
+  background: transparent;
+}
+
+/* ---------- S-box 全表揭示 ---------- */
+
+.sbox-reveal {
+  border: 1px solid var(--line);
+  background: rgba(4, 18, 26, 0.8);
+  padding: 14px 16px;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.reveal-head h3 {
+  margin: 0 0 2px;
+  font-size: 13px;
+  letter-spacing: 0.18em;
+  color: var(--cyan);
+  font-weight: 500;
+}
+
+.built-cell {
+  animation: cell-appear 260ms ease-out both;
+}
+
+.sbox-reveal .is-derived {
+  background: var(--cyan);
+  color: #04121a;
+  font-weight: 700;
+}
+
+@keyframes cell-appear {
+  from {
+    opacity: 0;
+    transform: scale(0.75);
+  }
+  to {
+    opacity: 1;
+    transform: none;
+  }
+}
