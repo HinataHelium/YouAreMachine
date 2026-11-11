@@ -5,6 +5,7 @@ import { A0Level } from '../src/ui/A0Level'
 import { A1Level } from '../src/ui/A1Level'
 import { A2Level } from '../src/ui/A2Level'
 import { A3Level } from '../src/ui/A3Level'
+import { A4Level } from '../src/ui/A4Level'
 import { A5Level } from '../src/ui/A5Level'
 
 /**
@@ -65,6 +66,16 @@ describe('界面渲染', () => {
     expect(html).toContain('0/8')
     // 求逆阶段要能看到 3^k 表
     expect(count(html, 'power-cell')).toBeGreaterThan(200)
+  })
+
+  it('A4：密钥扩展停在 w4 的 RotWord，轮密钥表显示种子', () => {
+    const html = plain(renderToString(<A4Level onExit={() => {}} />))
+    expect(html).toContain('密钥扩展')
+    expect(html).toContain('RotWord')
+    expect(html).toContain('4/44')
+    expect(html).toContain('种子')
+    // 蓝图第 5 层是密钥扩展，且被高亮
+    expect(html).toContain('w[i] = w[i−4] ⊕ g(w[i−1])')
   })
 
   it('A3：输入提示与 256 格表', () => {

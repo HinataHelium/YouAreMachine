@@ -50,7 +50,7 @@ export const LEVELS: readonly LevelEntry[] = [
     title: '密钥扩展',
     tagline: '44 个字与依赖图',
     minutes: 15,
-    ready: false,
+    ready: true,
   },
   {
     id: 'a5',

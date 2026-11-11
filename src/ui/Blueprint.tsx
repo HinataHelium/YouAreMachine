@@ -18,7 +18,7 @@ export interface BlueprintLayer {
 /** 从最上层（整台机器）到最下层（比特地基）排列 */
 export const BLUEPRINT_LAYERS: readonly BlueprintLayer[] = [
   {
-    index: 6,
+    index: 7,
     id: 'cipher',
     title: 'AES 加密',
     formula: 'ARK(0) → 9 × [SB, SR, MC, ARK] → [SB, SR, ARK]',
@@ -26,10 +26,17 @@ export const BLUEPRINT_LAYERS: readonly BlueprintLayer[] = [
   },
   {
     index: 5,
+    id: 'schedule',
+    title: '密钥扩展',
+    formula: 'w[i] = w[i−4] ⊕ g(w[i−1])',
+    detail: 'A4 在这一层：44 个字的链，唯一的非线性来自 S-box',
+  },
+  {
+    index: 6,
     id: 'round',
     title: '轮函数',
     formula: 'SubBytes → ShiftRows → MixColumns → AddRoundKey',
-    detail: 'A5 就在这一层',
+    detail: 'A5 就在这一层，它吃的是第 5 层的输出',
   },
   {
     index: 4,
