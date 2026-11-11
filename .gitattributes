@@ -1,0 +1,43 @@
+# 全仓库统一 LF（要求：消除 CRLF 噪音，跨平台一致）
+* text=auto eol=lf
+
+# Windows 批处理必须 CRLF，否则 cmd.exe 解析可能出错（唯一例外）
+*.bat text eol=crlf
+*.cmd text eol=crlf
+
+# 显式声明文本文件，防止被误判为二进制而跳过换行符规范化
+*.md   text eol=lf
+*.ts   text eol=lf
+*.tsx  text eol=lf
+*.js   text eol=lf
+*.mjs  text eol=lf
+*.cjs  text eol=lf
+*.json text eol=lf
+*.css  text eol=lf
+*.scss text eol=lf
+*.html text eol=lf
+*.svg  text eol=lf
+*.yml  text eol=lf
+*.yaml text eol=lf
+*.toml text eol=lf
+*.ps1  text eol=lf
+*.glsl text eol=lf
+*.wgsl text eol=lf
+
+# 二进制：禁止任何换行符转换
+*.png   binary
+*.jpg   binary
+*.jpeg  binary
+*.gif   binary
+*.webp  binary
+*.avif  binary
+*.ico   binary
+*.woff  binary
+*.woff2 binary
+*.ttf   binary
+*.otf   binary
+*.mp3   binary
+*.ogg   binary
+*.wav   binary
+*.zip   binary
+*.pdf   binary
