@@ -44,7 +44,7 @@ describe('界面渲染', () => {
     expect(html).toContain('信号世界')
     expect(html).toContain('AI')
     expect(html).toContain('规划中的')
-    expect(count(html, 'class="card')).toBe(6)
+    expect(count(html, 'class="card')).toBe(7)
     expect(count(html, 'planned-chip')).toBeGreaterThan(30)
   })
 

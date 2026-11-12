@@ -5,7 +5,7 @@
  * ready 为 true 才可点；其余是"留坑"，只在规划区里露个名字。
  */
 
-export type BoardId = 'crypto' | 'net' | 'sys' | 'lang' | 'signal' | 'ai'
+export type BoardId = 'crypto' | 'net' | 'sys' | 'lang' | 'signal' | 'ai' | 'rec'
 
 export interface Board {
   readonly id: BoardId
@@ -20,6 +20,7 @@ export const BOARDS: readonly Board[] = [
   { id: 'lang', name: '形式语法', detail: '文法 · AST · 编译器' },
   { id: 'signal', name: '信号世界', detail: '连续信号 · 采样 · FFT · 滤波器 · 倒谱' },
   { id: 'ai', name: 'AI', detail: '注意力 · 反向传播 · 强化学习' },
+  { id: 'rec', name: '推荐算法', detail: '协同过滤 · 矩阵分解 · 排序 · 评估' },
 ]
 
 export interface LevelEntry {
@@ -496,6 +497,79 @@ export const LEVELS: readonly LevelEntry[] = [
     title: '调制与解调',
     tagline: 'AM / FM 的频谱搬移',
     minutes: 15,
+    ready: false,
+  },
+  // ---- 推荐算法 ----
+  {
+    id: 'm0',
+    board: 'rec',
+    code: 'M0',
+    title: '相似度',
+    tagline: '余弦与 Jaccard',
+    minutes: 8,
+    ready: false,
+  },
+  {
+    id: 'm1',
+    board: 'rec',
+    code: 'M1',
+    title: '用户协同过滤',
+    tagline: '找邻居、加权预测',
+    minutes: 12,
+    ready: false,
+  },
+  {
+    id: 'm2',
+    board: 'rec',
+    code: 'M2',
+    title: '物品协同过滤',
+    tagline: 'item-item 比 user-user 更稳',
+    minutes: 12,
+    ready: false,
+  },
+  {
+    id: 'm3',
+    board: 'rec',
+    code: 'M3',
+    title: '矩阵分解',
+    tagline: '隐因子就是两个向量的点积',
+    minutes: 10,
+    ready: false,
+  },
+  {
+    id: 'm4',
+    board: 'rec',
+    code: 'M4',
+    title: '梯度下降',
+    tagline: '误差 → 更新一步',
+    minutes: 12,
+    ready: false,
+  },
+  {
+    id: 'm5',
+    board: 'rec',
+    code: 'M5',
+    title: 'BPR',
+    tagline: '只要求正样本排在负样本前面',
+    minutes: 12,
+    ready: false,
+  },
+  {
+    id: 'm6',
+    board: 'rec',
+    code: 'M6',
+    title: 'NDCG',
+    tagline: 'top-k 要按 log 打折',
+    minutes: 10,
+    ready: false,
+  },
+  {
+    id: 'm7',
+    board: 'rec',
+    code: 'M7',
+    title: '工程陷阱',
+    tagline: '冷启动 · 位置偏差 · 反馈循环',
+    minutes: 12,
     ready: false,
   },
   // ---- AI ----
