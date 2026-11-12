@@ -2220,3 +2220,40 @@ body {
   font-style: normal;
   color: var(--amber);
 }
+
+/* ---------- 波形图 ---------- */
+
+.wave {
+  margin: 0;
+  border: 1px solid var(--line-soft);
+  background: #04121a;
+  padding: 6px;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+
+.wave svg {
+  width: 100%;
+  display: block;
+}
+
+.wave-line {
+  fill: none;
+  stroke: var(--cyan);
+  stroke-width: 1.5;
+  vector-effect: non-scaling-stroke;
+}
+
+.wave-zero {
+  stroke: var(--line);
+  stroke-width: 1;
+  stroke-dasharray: 3 3;
+  vector-effect: non-scaling-stroke;
+}
+
+.wave figcaption {
+  font-size: 10px;
+  color: var(--ink-dim);
+  letter-spacing: 0.06em;
+}

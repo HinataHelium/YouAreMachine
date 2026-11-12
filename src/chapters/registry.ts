@@ -416,7 +416,7 @@ export const LEVELS: readonly LevelEntry[] = [
     title: '正弦与相位',
     tagline: '连续信号：幅度、频率、相位',
     minutes: 8,
-    ready: false,
+    ready: true,
   },
   {
     id: 's1',
@@ -425,7 +425,7 @@ export const LEVELS: readonly LevelEntry[] = [
     title: '傅里叶级数',
     tagline: '方波 = 奇次谐波叠加',
     minutes: 15,
-    ready: false,
+    ready: true,
   },
   {
     id: 's2',
@@ -434,7 +434,7 @@ export const LEVELS: readonly LevelEntry[] = [
     title: '采样与混叠',
     tagline: '正弦变成另一个频率',
     minutes: 12,
-    ready: false,
+    ready: true,
   },
   {
     id: 's3',
@@ -443,7 +443,7 @@ export const LEVELS: readonly LevelEntry[] = [
     title: '量化与 PCM',
     tagline: '位数、信噪比、抖动',
     minutes: 10,
-    ready: false,
+    ready: true,
   },
   {
     id: 's4',
@@ -452,7 +452,7 @@ export const LEVELS: readonly LevelEntry[] = [
     title: '卷积与 FIR',
     tagline: '滑动窗口加权和',
     minutes: 12,
-    ready: false,
+    ready: true,
   },
   {
     id: 's5',
@@ -470,7 +470,7 @@ export const LEVELS: readonly LevelEntry[] = [
     title: '蝶形与 FFT',
     tagline: '2 点 DFT 只有加减',
     minutes: 20,
-    ready: false,
+    ready: true,
   },
   {
     id: 's7',

@@ -94,7 +94,7 @@ describe('A7 · 解密', () => {
   it('抽查填错被拒绝，步骤不前进', () => {
     const state = atDecryptSteps()
     const expected = a7Decrypt.expected(state)
-    if (!expected || expected.kind !== 'step') throw new Error('应该是逆运算阶段')
+    if (expected?.kind !== 'step') throw new Error('应该是逆运算阶段')
     const values = expected.values as readonly number[]
     const wrong = values.map((value, index) => (index === 0 ? (value + 1) & 0xff : value))
 

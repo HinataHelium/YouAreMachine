@@ -1,12 +1,6 @@
-/**
- * PRNG 家族的五个关卡（P0–P4）。
- *
- * 五个关卡的骨架完全一样：一串「填值 / 选择」的步骤。
- * 所以用一个通用机器 + 五个题目构造器，而不是各写一套。
- */
-
-import type { AssistConfig, Machine, Op, StepResult, ViewModel } from '../core/machine'
+import type { Machine } from '../core/machine'
 import { Rng } from '../core/prng'
+import { makeStepMachine, type StepOp, type StepQuestion, type StepState } from '../core/steps'
 import {
   hex32,
   lcgNext,
@@ -18,98 +12,16 @@ import {
   xorshiftSteps,
 } from '../domains/prng'
 
-export interface PrngStep {
-  readonly kind: 'value' | 'option'
-  readonly prompt: string
-  readonly answer: number
-  readonly options?: readonly string[]
-  readonly explain: string
-}
-
-export interface PrngState {
-  readonly steps: readonly PrngStep[]
-  readonly index: number
-  readonly mistakes: number
-  readonly finished: boolean
-}
-
-export type PrngOp =
-  | { readonly kind: 'value'; readonly value: number }
-  | { readonly kind: 'option'; readonly index: number }
+export type PrngStep = StepQuestion
+export type PrngState = StepState
+export type PrngOp = StepOp
 
 function makeMachine(
   id: string,
   build: (rng: Rng) => PrngStep[],
 ): Machine<PrngState, PrngOp, void> {
-  return {
-    id,
-    init(seed: string, _assist: AssistConfig): PrngState {
-      const rng = new Rng(`${id}:${seed}`)
-      return { steps: build(rng), index: 0, mistakes: 0, finished: false }
-    },
-    legal(state: PrngState): readonly Op[] {
-      const step = state.steps[state.index]
-      if (!step) return []
-      return step.kind === 'value' ? [{ kind: 'value' }] : [{ kind: 'option' }]
-    },
-    expected(state: PrngState): PrngOp | null {
-      const step = state.steps[state.index]
-      if (!step) return null
-      return step.kind === 'value'
-        ? { kind: 'value', value: step.answer }
-        : { kind: 'option', index: step.answer }
-    },
-    step(state: PrngState, op: PrngOp): StepResult<PrngState, void> {
-      const step = state.steps[state.index]
-      if (!step) {
-        return { ok: false, state, misstep: { kind: 'illegal', message: '这一关做完了' } }
-      }
-
-      const same =
-        step.kind === 'value'
-          ? op.kind === 'value' && op.value === step.answer
-          : op.kind === 'option' && op.index === step.answer
-
-      if (!same) {
-        return {
-          ok: false,
-          state: { ...state, mistakes: state.mistakes + 1 },
-          misstep: {
-            kind: 'wrong-value',
-            message:
-              step.kind === 'value'
-                ? `应该是 0x${hex32(step.answer)}`
-                : `不是这个。正确答案：${step.options?.[step.answer] ?? ''}`,
-            divergenceAt: state.index,
-          },
-        }
-      }
-
-      const index = state.index + 1
-      return {
-        ok: true,
-        state: { ...state, index, finished: index >= state.steps.length },
-        events: [],
-      }
-    },
-    status(state: PrngState) {
-      return state.finished ? 'solved' : 'running'
-    },
-    view(state: PrngState): ViewModel {
-      return { index: state.index, total: state.steps.length, mistakes: state.mistakes }
-    },
-    reference(state: PrngState): readonly PrngOp[] {
-      return state.steps
-        .slice(state.index)
-        .map((step) =>
-          step.kind === 'value'
-            ? { kind: 'value', value: step.answer }
-            : { kind: 'option', index: step.answer },
-        )
-    },
-  }
+  return makeStepMachine(id, (seed) => build(new Rng(`${id}:${seed}`)))
 }
-
 // ---------------------------------------------------------------------------
 // P0 · LCG
 // ---------------------------------------------------------------------------

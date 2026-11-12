@@ -13,6 +13,7 @@ import { A8Level } from '../src/ui/A8Level'
 import { A9Level } from '../src/ui/A9Level'
 import { C0Level, C1Level, C2Level, C3Level, C4Level } from '../src/ui/ChaChaLevels'
 import { P0Level, P1Level, P4Level } from '../src/ui/PrngLevels'
+import { S0Level, S2Level, S6Level } from '../src/ui/SignalLevels'
 
 /**
  * 渲染冒烟测试。
@@ -129,6 +130,23 @@ describe('界面渲染', () => {
     expect(count(html, 'order-palette')).toBe(1)
     // 还没进入逆运算阶段，状态矩阵不该出现
     expect(html).toContain('0/11')
+  })
+
+  it('S0/S2/S6：信号世界能渲染，且波形图真的画出来了', () => {
+    const s0 = plain(renderToString(<S0Level onExit={() => {}} />))
+    expect(s0).toContain('周期与采样率')
+    expect(count(s0, 'wave-line')).toBe(1)
+
+    const s2 = plain(renderToString(<S2Level onExit={() => {}} />))
+    expect(s2).toContain('采样与混叠')
+    expect(s2).toContain('0/4')
+    // 混叠的图是可数的：40 个采样点连成一条线
+    expect(count(s2, 'wave-line')).toBe(1)
+    expect(count(s2, ',')).toBeGreaterThan(29)
+
+    const s6 = plain(renderToString(<S6Level onExit={() => {}} />))
+    expect(s6).toContain('蝶形与 FFT')
+    expect(s6).toContain('0/5')
   })
 
   it('P0/P1/P4：LCG、Xorshift、CSPRNG 都能渲染', () => {
