@@ -9,6 +9,7 @@ import { A4Level } from '../src/ui/A4Level'
 import { A5Level } from '../src/ui/A5Level'
 import { A6Level } from '../src/ui/A6Level'
 import { A7Level } from '../src/ui/A7Level'
+import { A8Level } from '../src/ui/A8Level'
 
 /**
  * 渲染冒烟测试。
@@ -107,6 +108,16 @@ describe('界面渲染', () => {
     expect(count(html, 'order-palette')).toBe(1)
     // 还没进入逆运算阶段，状态矩阵不该出现
     expect(html).toContain('0/11')
+  })
+
+  it('A8：四个实验，第一个是 ECB 预测题，并带模式对照表', () => {
+    const html = plain(renderToString(<A8Level onExit={() => {}} />))
+    expect(html).toContain('分组模式')
+    expect(html).toContain('ECB · 每块各干各的')
+    expect(html).toContain('结构会原样泄漏')
+    expect(html).toContain('0/4')
+    expect(html).toContain('三种模式对照')
+    expect(count(html, 'mode-table')).toBe(1)
   })
 })
 

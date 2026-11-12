@@ -82,7 +82,7 @@ export const LEVELS: readonly LevelEntry[] = [
     title: '分组模式',
     tagline: 'ECB / CBC / CTR',
     minutes: 15,
-    ready: false,
+    ready: true,
   },
   {
     id: 'a9',
