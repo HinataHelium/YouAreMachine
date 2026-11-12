@@ -2,6 +2,7 @@
 
 import type { MouseEvent } from 'react'
 import { clamp } from '../../domains/dsp'
+import { pointerToBox } from './pointer'
 
 export function Stepper({
   label,
@@ -263,10 +264,14 @@ export function ComplexPlane({
   function handlePick(event: MouseEvent<HTMLButtonElement>) {
     if (!onPick) return
     const rect = event.currentTarget.getBoundingClientRect()
-    const px = (event.clientX - rect.left) / (rect.width || 1)
-    const py = (event.clientY - rect.top) / (rect.height || 1)
-    let re = -range + px * range * 2
-    let im = range - py * range * 2
+    const { u, v } = pointerToBox(event.clientX, event.clientY, rect, width, width, {
+      left: pad,
+      top: pad,
+      right: pad,
+      bottom: pad,
+    })
+    let re = -range + u * range * 2
+    let im = range - v * range * 2
     re = Math.round(re / snap) * snap
     im = Math.round(im / snap) * snap
     onPick(clamp(re, -range, range), clamp(im, -range, range))

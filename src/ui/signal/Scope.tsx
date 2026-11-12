@@ -8,6 +8,7 @@
 
 import type { MouseEvent } from 'react'
 import { clamp } from '../../domains/dsp'
+import { pointerToBox } from './pointer'
 
 export type ScopeTone = 'main' | 'ghost' | 'warm' | 'ok' | 'dim' | 'muted'
 
@@ -52,6 +53,7 @@ const PAD_LEFT = 46
 const PAD_RIGHT = 16
 const PAD_TOP = 30
 const PAD_BOTTOM = 32
+const PADDING = { left: PAD_LEFT, top: PAD_TOP, right: PAD_RIGHT, bottom: PAD_BOTTOM }
 
 export function Scope({
   xRange,
@@ -108,10 +110,9 @@ export function Scope({
   function handlePick(event: MouseEvent<HTMLButtonElement>) {
     if (!onPick) return
     const rect = event.currentTarget.getBoundingClientRect()
-    const px = (event.clientX - rect.left) / (rect.width || 1)
-    const py = (event.clientY - rect.top) / (rect.height || 1)
-    let x = xMin + px * (xMax - xMin)
-    let y = yMax - py * (yMax - yMin)
+    const { u, v } = pointerToBox(event.clientX, event.clientY, rect, WIDTH, height, PADDING)
+    let x = xMin + u * (xMax - xMin)
+    let y = yMax - v * (yMax - yMin)
     if (snapX) x = Math.round(x / snapX) * snapX
     if (snapY) y = Math.round(y / snapY) * snapY
     onPick(clamp(x, xMin, xMax), clamp(y, yMin, yMax))
