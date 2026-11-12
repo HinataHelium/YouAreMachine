@@ -5,6 +5,8 @@
  * ready 为 true 才可点；其余是"留坑"，只在规划区里露个名字。
  */
 
+import { SIGNAL_LEVELS } from './signal'
+
 export type BoardId = 'crypto' | 'net' | 'sys' | 'lang' | 'signal' | 'ai' | 'rec'
 
 export interface Board {
@@ -409,96 +411,15 @@ export const LEVELS: readonly LevelEntry[] = [
   },
 
   // ---- 信号世界 ----
-  {
-    id: 's0',
-    board: 'signal',
-    code: 'S0',
-    title: '正弦与相位',
-    tagline: '连续信号：幅度、频率、相位',
-    minutes: 8,
+  ...SIGNAL_LEVELS.map((level) => ({
+    id: level.id,
+    board: 'signal' as const,
+    code: level.code,
+    title: level.title,
+    tagline: level.role,
+    minutes: level.minutes,
     ready: true,
-  },
-  {
-    id: 's1',
-    board: 'signal',
-    code: 'S1',
-    title: '傅里叶级数',
-    tagline: '方波 = 奇次谐波叠加',
-    minutes: 15,
-    ready: true,
-  },
-  {
-    id: 's2',
-    board: 'signal',
-    code: 'S2',
-    title: '采样与混叠',
-    tagline: '正弦变成另一个频率',
-    minutes: 12,
-    ready: true,
-  },
-  {
-    id: 's3',
-    board: 'signal',
-    code: 'S3',
-    title: '量化与 PCM',
-    tagline: '位数、信噪比、抖动',
-    minutes: 10,
-    ready: true,
-  },
-  {
-    id: 's4',
-    board: 'signal',
-    code: 'S4',
-    title: '卷积与 FIR',
-    tagline: '滑动窗口加权和',
-    minutes: 12,
-    ready: true,
-  },
-  {
-    id: 's5',
-    board: 'signal',
-    code: 'S5',
-    title: '差分方程与 z 变换',
-    tagline: 'IIR 的极点在哪',
-    minutes: 18,
-    ready: false,
-  },
-  {
-    id: 's6',
-    board: 'signal',
-    code: 'S6',
-    title: '蝶形与 FFT',
-    tagline: '2 点 DFT 只有加减',
-    minutes: 20,
-    ready: true,
-  },
-  {
-    id: 's7',
-    board: 'signal',
-    code: 'S7',
-    title: '加窗',
-    tagline: '泄漏、旁瓣、主瓣宽度',
-    minutes: 12,
-    ready: false,
-  },
-  {
-    id: 's8',
-    board: 'signal',
-    code: 'S8',
-    title: '倒谱',
-    tagline: 'log|FFT| 之后再做 IFFT',
-    minutes: 15,
-    ready: false,
-  },
-  {
-    id: 's9',
-    board: 'signal',
-    code: 'S9',
-    title: '调制与解调',
-    tagline: 'AM / FM 的频谱搬移',
-    minutes: 15,
-    ready: false,
-  },
+  })),
   // ---- 推荐算法 ----
   {
     id: 'm0',

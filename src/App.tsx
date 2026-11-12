@@ -12,7 +12,17 @@ import { A9Level } from './ui/A9Level'
 import { C0Level, C1Level, C2Level, C3Level, C4Level } from './ui/ChaChaLevels'
 import { Home } from './ui/Home'
 import { P0Level, P1Level, P2Level, P3Level, P4Level } from './ui/PrngLevels'
-import { S0Level, S1Level, S2Level, S3Level, S4Level, S6Level } from './ui/SignalLevels'
+import {
+  S0Level,
+  S1Level,
+  S2Level,
+  S3Level,
+  S4Level,
+  S5Level,
+  S6Level,
+  S7Level,
+  S8Level,
+} from './ui/SignalLevels'
 
 type Screen =
   | 'home'
@@ -41,7 +51,10 @@ type Screen =
   | 's2'
   | 's3'
   | 's4'
+  | 's5'
   | 's6'
+  | 's7'
+  | 's8'
 
 const LEVEL_SCREENS = [
   'a0',
@@ -69,7 +82,10 @@ const LEVEL_SCREENS = [
   's2',
   's3',
   's4',
+  's5',
   's6',
+  's7',
+  's8',
 ] as const
 
 export default function App() {
@@ -108,7 +124,10 @@ export default function App() {
       {screen === 's2' ? <S2Level onExit={() => setScreen('home')} /> : null}
       {screen === 's3' ? <S3Level onExit={() => setScreen('home')} /> : null}
       {screen === 's4' ? <S4Level onExit={() => setScreen('home')} /> : null}
+      {screen === 's5' ? <S5Level onExit={() => setScreen('home')} /> : null}
       {screen === 's6' ? <S6Level onExit={() => setScreen('home')} /> : null}
+      {screen === 's7' ? <S7Level onExit={() => setScreen('home')} /> : null}
+      {screen === 's8' ? <S8Level onExit={() => setScreen('home')} /> : null}
     </main>
   )
 }

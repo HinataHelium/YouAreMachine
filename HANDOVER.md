@@ -1,22 +1,22 @@
 # HANDOVER · 交接文档
 
 > 给下一个接手的人（或 AI）。读完这一页就该知道：项目在哪、规矩是什么、下一步干什么、以及哪些坑已经踩过了。
-> 最后更新：v0.9.0（AES A0–A8 完成、六板块留坑、游玩声明上线之后）。
+> 最后更新：v0.10.0（信号世界九关重构完成、全部可操作、342 项测试全绿之后）。
 
 ---
 
 ## 0 · 30 秒速览
 
-| 项       | 值                                                 |
-| -------- | -------------------------------------------------- |
-| 项目     | You Are Machine —— 扮演机器的硬核教学游戏          |
-| 技术栈   | TypeScript + React 19 + Vite，纯前端，无后端       |
-| 包管理   | **npm**（不是 pnpm，本机没装）                     |
-| 版本     | 0.9.0                                              |
-| 测试     | **263 项全绿**，`npm run check` 必须为 0           |
-| 已实现   | AES 10 关 + ChaCha20 5 关 + PRNG 5 关              |
-| 规划     | 七板块共 68 关，其中 48 关是占位（`ready: false`） |
-| 现在该做 | 信号世界后半（S5/S7/S8/S9）或椭圆曲线（E0–E6）     |
+| 项       | 值                                                       |
+| -------- | -------------------------------------------------------- |
+| 项目     | You Are Machine —— 扮演机器的硬核教学游戏                |
+| 技术栈   | TypeScript + React 19 + Vite，纯前端，无后端             |
+| 包管理   | **npm**（不是 pnpm，本机没装）                           |
+| 版本     | 0.10.0                                                   |
+| 测试     | **342 项全绿**，`npm run check` 必须为 0                 |
+| 已实现   | AES 10 关 + ChaCha20 5 关 + PRNG 5 关 + 信号世界 9 关    |
+| 规划     | 七板块共 67 关，其中 38 关是占位（`ready: false`）       |
+| 现在该做 | 椭圆曲线（E0–E6）或 Transformer（T0–T3）；信号板块已收尾 |
 
 **一句话判断你有没有接对**：`npm run check` 绿、`npx vite build` 通过、`git status` 干净。
 
@@ -78,6 +78,14 @@ interface Machine<S, O extends Op, E> {
 | A7 解密     | 终局等于原始明文（多 seed）                                    |
 | A4 密钥扩展 | 44 个字等于 `expandKey(key)` 分块                              |
 | A8 分组     | ECB 保留重复块、CBC 全打散、nonce 重用 `C1⊕C2 = P1⊕P2`         |
+| S0 连续     | 10 个点逐点满足 `A·sin(2πft+φ)`，误差 ≤ 0.036                  |
+| S1 采样     | 采样点等于 `s1SignalAt`；滤波后逐点等于干净 3 Hz               |
+| S2 量化     | 锁存码等于 `quantizeCode(value,bits)`，误差等于 `errorLsb`     |
+| S3 卷积     | 卷积输出等于 `convolve(x,h)`，相关输出等于 `correlate(x,h)`    |
+| S4 滤波器   | FIR 输出等于 `firOutput`，IIR 输出等于 1,2,4,8,16              |
+| S5 FFT      | 4 点 FFT 终值逐项等于 `dftComplex(x)`，DFT 表也逐项相同        |
+| S6 倒谱     | 倒谱峰等于 `cepstrumPeak(signal)`，f0 = fs / 周期              |
+| S8 整条链   | 倒谱峰 = 8，f0 = fs / peak = 8 Hz                              |
 
 **没有这条断言的关卡不算做完。**
 
@@ -99,36 +107,47 @@ interface Machine<S, O extends Op, E> {
 src/
 ├─ core/            machine.ts（协议）· prng.ts（确定性随机）· hex.ts
 ├─ domains/aes/     纯实现：gf · sbox · keyexp · cipher · polynomial
-├─ chapters/        每关一个 Machine：a0…a8 + registry.ts
+├─ domains/dsp/     纯实现：wave · quantize · transform · linear · window · modulation
+├─ chapters/        每关一个 Machine：a0…a8、c0…c4、p0…p4、signal/s0…s8 + registry.ts
 └─ ui/              渲染层
-   ├─ 关卡：A0Level … A8Level
+   ├─ 关卡：A0–A9、C0–C4、P0–P4、S0–S8
    ├─ 通用部件：Matrix · SboxTable · BitXor · ShiftBoard · Blueprint · PowerTable
+   ├─ signal/      SignalShell · Scope · Spectrum · widgets · useSignal + 九关 UI
    ├─ 外壳：Home · Notice · App
    └─ shared.tsx    HexInput · Progress · Recap · Callout · usePulses · randomSeed
 docs/
 ├─ architecture.md  架构与引擎选型（含设计公理 A1–A5）
-├─ boards.md        六板块全部关卡表与设计意图 ★ 新增板块先看这个
+├─ boards.md        七板块全部关卡表与设计意图 ★ 新增板块先看这个
 ├─ roadmap.md       里程碑与排期
 └─ chapters/crypto-aes.md  AES 模块设计稿
 tests/              每关一个 .test.ts + render.test.tsx（渲染冒烟）
 ```
 
-代码量参考：`src` 9.3k 行 + `tests` 1.6k 行；`styles.css` 1840 行（单文件，该拆了），最大的关卡文件 ~500 行。
+代码量参考：`src` 约 21k 行（含 2.8k 行 CSS）+ `tests` 3.5k 行；`styles.css` 2833 行（单文件，该拆了），最大的关卡文件是 `S8.tsx`（约 540 行）。
 
 ---
 
 ## 4 · 通用部件（复用它，别重写）
 
-| 部件         | 用途                                | 关键 props                                                   |
-| ------------ | ----------------------------------- | ------------------------------------------------------------ |
-| `Matrix`     | 4×4 状态矩阵，列主序                | `cells` `selected` `marked` `done` `wrong` `pulses` `onPick` |
-| `SboxTable`  | 16×16 S-box 表                      | `input`（高亮某格）`onPick(value, cell)`                     |
-| `BitXor`     | 两路逐位异或                        | `a` `b` `guess` `reveal`                                     |
-| `BitStack`   | N 路逐位异或（仿射要 6 路）         | `rows` `guess` `reveal` `showCounts`（每列 1 的个数）        |
-| `ShiftBoard` | 行滑移动画（8 格长条 + translateX） | `anim` `onPick` `onAnimationEnd`                             |
-| `Blueprint`  | 八层依赖栈，"你在这一层"            | `active` `open` `onToggle`                                   |
-| `PowerTable` | 3^k 表（255 格）                    | `base`                                                       |
-| `shared.tsx` | 输入框、进度、复盘、提示、脉冲高亮  | —                                                            |
+| 部件                         | 用途                                            | 关键 props                                                   |
+| ---------------------------- | ----------------------------------------------- | ------------------------------------------------------------ |
+| `Matrix`                     | 4×4 状态矩阵，列主序                            | `cells` `selected` `marked` `done` `wrong` `pulses` `onPick` |
+| `SboxTable`                  | 16×16 S-box 表                                  | `input`（高亮某格）`onPick(value, cell)`                     |
+| `BitXor`                     | 两路逐位异或                                    | `a` `b` `guess` `reveal`                                     |
+| `BitStack`                   | N 路逐位异或（仿射要 6 路）                     | `rows` `guess` `reveal` `showCounts`（每列 1 的个数）        |
+| `ShiftBoard`                 | 行滑移动画（8 格长条 + translateX）             | `anim` `onPick` `onAnimationEnd`                             |
+| `Blueprint`                  | 八层依赖栈，"你在这一层"                        | `active` `open` `onToggle`                                   |
+| `PowerTable`                 | 3^k 表（255 格）                                | `base`                                                       |
+| `SignalShell`                | 信号关卡外壳：阶段条/规则卡/信息账本/可逆性盖章 | `meta` `level` `aside`                                       |
+| `Scope`                      | 时域、quefrency、幅频曲线；可点击取点           | `series` `onPick` `snapX` `snapY` `cursorX`                  |
+| `Spectrum`                   | 频谱柱状图，线性或 dB，可点 bin                 | `magnitudes` `onPick` `db` `binHz`                           |
+| `ComplexPlane`               | 复平面：向量、点、单位圆                        | `vectors` `points` `onPick` `snap`                           |
+| `DelayLine`                  | 延迟线抽头 + 乘加，玩家逐项点                   | `cells` `onTap` `sum`                                        |
+| `LevelLadder` / `BitToggles` | 量化档位梯与二进制位开关                        | `bits` `selected` / `bits` `onToggle`                        |
+| `useSignalLevel`             | 机器驱动 + 撤销/重做 + 错误提示                 | `machine` `initialSeed` `describe`                           |
+| `shared.tsx`                 | 输入框、进度、复盘、提示、脉冲高亮              | —                                                            |
+
+**信号关卡的额外原则**：所有 `.sig-*` 样式集中在 `styles.css` 末尾；`SignalShell` 负责布局，关卡 UI 只画操作区。不要另起一套外壳，也不要让动画参与判定。
 
 **动画原则**：所有动画由状态变化驱动（`key={value}` 触发 CSS 重播、`onAnimationEnd` 清瞬态），动画绝不参与判定。
 
@@ -149,21 +168,40 @@ tests/              每关一个 .test.ts + render.test.tsx（渲染冒烟）
 9. **文档**：`docs/boards.md` 把该关状态从"规划"改成已实现。
 10. **提交**：见 §8 的 commit 信息格式。
 
+### 信号关卡的加关方式（v0.10 之后）
+
+1. **域函数**：`src/domains/dsp/` 里加纯函数，先写 `tests/signal-domain.test.ts` 对拍。
+2. **状态机**：`src/chapters/signal/sX-*.ts`，状态 extends `SignalState`，`expected` 要能被 `runToEnd` 走通，`reference` 用 `referenceOf`。
+3. **视图描述**：同文件导出 `describeSX(state): SignalView`（阶段、规则卡、信息账本、可逆性问句）。
+4. **注册**：在 `src/chapters/signal/index.ts` 的 `SIGNAL_LEVELS` 里加 `SX_META`；`registry.ts` 会自动映射，不用手写条目。
+5. **UI**：`src/ui/signal/SX.tsx`，用 `useSignalLevel` + `SignalShell` + `Scope` / `Spectrum` / `widgets`；不要自己写一套外壳。
+6. **等价测试**：`tests/signal-sX.test.ts` 断言终局字段等于 domain 函数，再加一条误导操作的反例。
+7. **路由 / 渲染冒烟 / 文档**：同通用流程。
+
 ---
 
 ## 6 · 已实现关卡速查
 
-| 关            | 机制                                     | 判分真源                |
-| ------------- | ---------------------------------------- | ----------------------- |
-| A0 成为字节   | 16 字节落 4×4，列主序                    | 目标格 = `(i%4, i/4)`   |
-| A1 GF 实验室  | 任务队列：加法/xtime/8 轮乘法/对数表求逆 | `mul` / `xtime` / `inv` |
-| A2 推导 S-box | 求逆 → 六路异或仿射，4 个样本            | `affine(inv(x))`        |
-| A3 查表训练   | 10 题计时，点中格子                      | 格子下标 == 输入        |
-| A4 密钥扩展   | w4–w11 手算，其余显式授权补齐            | `expandKey`             |
-| A5 一轮       | 40 步逐格                                | 第一轮输出              |
-| A6 十轮       | 41 步，每层抽查 4 格，末轮有选择题       | `encryptBlock`          |
-| A7 解密       | 顺序谜题 + 手工解两轮                    | 原始明文                |
-| A8 分组模式   | 手动接 3 块 × 3 模式 → 看图 → 4 问       | ECB/CBC/CTR 真实输出    |
+| 关            | 机制                                     | 判分真源                  |
+| ------------- | ---------------------------------------- | ------------------------- |
+| A0 成为字节   | 16 字节落 4×4，列主序                    | 目标格 = `(i%4, i/4)`     |
+| A1 GF 实验室  | 任务队列：加法/xtime/8 轮乘法/对数表求逆 | `mul` / `xtime` / `inv`   |
+| A2 推导 S-box | 求逆 → 六路异或仿射，4 个样本            | `affine(inv(x))`          |
+| A3 查表训练   | 10 题计时，点中格子                      | 格子下标 == 输入          |
+| A4 密钥扩展   | w4–w11 手算，其余显式授权补齐            | `expandKey`               |
+| A5 一轮       | 40 步逐格                                | 第一轮输出                |
+| A6 十轮       | 41 步，每层抽查 4 格，末轮有选择题       | `encryptBlock`            |
+| A7 解密       | 顺序谜题 + 手工解两轮                    | 原始明文                  |
+| A8 分组模式   | 手动接 3 块 × 3 模式 → 看图 → 4 问       | ECB/CBC/CTR 真实输出      |
+| S0 连续信号   | 时间轴取点 + 改 f/φ + 只加奇次谐波       | `A·sin(2πft+φ)`           |
+| S1 采样混叠   | 采样开关、残差测频、抗混叠滤波、复采     | `s1SignalAt`              |
+| S2 量化编码   | 档位梯、二进制位、降位深                 | `quantizeCode`            |
+| S3 卷积相关   | 翻 h、滑窗、逐项乘加、写 y[n]            | `convolve` / `correlate`  |
+| S4 滤波器     | FIR/IIR 延迟线、反馈来源、调 b1          | `firOutput` / `iirOutput` |
+| S5 DFT/FFT    | 复平面点向量和、位反转、蝶形、加窗       | `dftComplex`              |
+| S6 倒谱       | 接 FFT→\|·\|→log→IFFT、找周期峰、算 f0   | `realCepstrum`            |
+| S7 调制解调   | AM 载波/调制度、包络检波、FM 鉴频        | 真实波形与频谱            |
+| S8 综合链     | 采样→量化→滤波→FFT→log→倒谱→f0           | `cepstrumPeak` = 8        |
 
 ### 三种已被验证的"粒度简化"手法
 
@@ -248,15 +286,17 @@ docs: 蓝图层级数从七层更正为八层
 
 ## 9 · 已知技术债（接手后可以先不管，但要知道）
 
-| 债                                                | 影响                              | 建议                           |
-| ------------------------------------------------- | --------------------------------- | ------------------------------ |
-| 没有浏览器交互测试                                | 动画与手感全靠人眼                | 有 GUI 自动化时补 Playwright   |
-| `styles.css` 1840 行单文件                        | 改样式容易撞车                    | 按板块拆成 `styles/*.css`      |
-| `QuadInput` / `WordInput` 在 A4/A6/A7/A8 各写一份 | 改一处要改四处                    | 抽到 `shared.tsx`              |
-| 只有 L1 引导模式                                  | `AssistConfig` 的 L2/L3/L4 没接线 | A9 考试时会需要 L4             |
-| 没有撤销 / 存档                                   | 答错只能重来整关                  | Machine 是纯函数，存快照栈即可 |
-| 没有暂停 / 调速                                   | 动画只能看一遍                    | trace 已具备，缺播放器         |
-| `registry` 里 48 关是纯占位                       | 首页会有大量"待开放"              | 正常，是刻意的坑位             |
+| 债                                                | 影响                              | 建议                                   |
+| ------------------------------------------------- | --------------------------------- | -------------------------------------- |
+| 没有浏览器交互测试                                | 动画与手感全靠人眼                | 有 GUI 自动化时补 Playwright           |
+| `styles.css` 2833 行单文件                        | 改样式容易撞车                    | 按板块拆成 `styles/*.css`              |
+| `QuadInput` / `WordInput` 在 A4/A6/A7/A8 各写一份 | 改一处要改四处                    | 抽到 `shared.tsx`                      |
+| 只有 L1 引导模式                                  | `AssistConfig` 的 L2/L3/L4 没接线 | A9 考试时会需要 L4                     |
+| AES / PRNG 没有撤销                               | 答错只能重来整关                  | 信号板块的 `useSignalLevel` 可直接复用 |
+| 信号关卡只有 SSR 冒烟，没有点击路径测试           | 事件处理器的 bug 只能靠人眼       | 引入 jsdom / Playwright 后补           |
+| 没有暂停 / 调速                                   | 动画只能看一遍                    | trace 已具备，缺播放器                 |
+| `registry` 里 38 关是纯占位                       | 首页会有大量"待开放"              | 正常，是刻意的坑位                     |
+| S7 / S8 的 `init` 忽略 seed                       | "换一题"只换 seed，不换数据       | 需要时把载波/脉冲周期接进 Rng          |
 
 ---
 
@@ -264,9 +304,10 @@ docs: 蓝图层级数从七层更正为八层
 
 1. ~~A9 考试的形态~~ ✅ 已定：八题六维度，考场可查资料但不高亮，按维度给分。
 2. **游玩声明**要不要做成 A0 之前的强制一步（点了确认才解锁关卡）？
-3. **新板块顺序**：`docs/boards.md` 末尾建议是 ChaCha20 → PRNG → 信号世界 → Transformer → 椭圆曲线，未确认。
+3. **新板块顺序**：信号世界已收尾；剩下 N / K / L / T / B / R / M / E 的先后未定。
 4. **AES-192/256**：A4 目前只做 AES-128，256 的 `i mod 8 == 4` 分支只有文字说明，要不要补成可玩？
 5. **A6 是否要"展开到逐格"**：现在是逐层 + 抽查，想全手算 400 步的玩家目前没有开关。
+6. **信号音频**：S2 / S5 如果能真的听，说服力会强很多；先做 WebAudio 封装还是先开新板块？
 
 ---
 
@@ -274,10 +315,10 @@ docs: 蓝图层级数从七层更正为八层
 
 按价值排序：
 
-1. **ChaCha20（C0–C4）** —— AES 章已收尾，下一站是它。与 AES 共用字矩阵/旋转动画，性价比最高；ARX vs S-box 的对照天然成立。
-2. **PRNG 家族（P0–P4）** —— 纯逻辑、无重运算，做得快；MT19937 的状态恢复很有讲头。
-3. **信号世界 S0–S6** —— 需要波形/频谱/复平面的新部件，是新的 UI 类型。
-4. **椭圆曲线 E0–E6** —— 需要曲线绘图与大数运算，最重的一块。
+1. **Transformer（T0–T3）** —— 需要向量/softmax 部件，概念清晰；和信号板块的"点积、加权和"可以直接复用直觉。
+2. **椭圆曲线（E0–E6）** —— 需要曲线绘图与大数运算，最重的一块；复平面部件可以从信号板块借一半。
+3. **网络 / 系统 / 形式语法** —— 三块老规划的坑，按兴趣逐个填。
+4. **AES 收尾** —— AES-192/256 分支、A6 全手算开关；价值低于新板块。
 
 详细设计（每关玩家做什么、教学点是什么）都在 `docs/boards.md`，**动手前先读那一份**。
 

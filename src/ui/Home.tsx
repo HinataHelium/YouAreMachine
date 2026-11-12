@@ -41,7 +41,7 @@ export function Home({ onOpen }: { onOpen: (id: string) => void }) {
   return (
     <>
       <header className="hero">
-        <p className="eyebrow">YOU ARE MACHINE · 0.9.0</p>
+        <p className="eyebrow">YOU ARE MACHINE · 0.10.0</p>
         <h1>你不是在操作机器，你就是机器。</h1>
         <p className="lede">
           查表、进位、同余、流水线冒险 —— 全部按真实原理走，只简化操作粒度。

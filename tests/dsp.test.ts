@@ -59,20 +59,21 @@ describe('混叠', () => {
 })
 
 describe('量化', () => {
-  it('3 bit 只有 8 个电平', () => {
+  it('3 bit 有 8 个档位，编码向下取整', () => {
     expect(quantizeCode(0, 3)).toBe(0)
     expect(quantizeCode(1, 3)).toBe(7)
     expect(quantizeCode(0.7, 3)).toBe(5)
+    expect(quantizeCode(0.99, 3)).toBe(7)
   })
 
-  it('8 bit 有 256 个电平', () => {
+  it('8 bit 有 256 个档位，重建取档位中心', () => {
     expect(quantizeCode(0.7, 8)).toBe(179)
-    expect(quantizeValue(179, 8)).toBeCloseTo(179 / 255, 10)
+    expect(quantizeValue(179, 8)).toBeCloseTo(179.5 / 256, 10)
   })
 
-  it('量化误差不超过半个电平', () => {
+  it('量化误差不超过半个 LSB', () => {
     for (let value = 0; value <= 1.0001; value += 0.01) {
-      expect(Math.abs(quantizationError(value, 4))).toBeLessThanOrEqual(1 / 15 / 2 + 1e-12)
+      expect(Math.abs(quantizationError(value, 4))).toBeLessThanOrEqual(1 / 32 + 1e-12)
     }
   })
 })

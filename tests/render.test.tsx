@@ -1,6 +1,14 @@
 import { renderToString } from 'react-dom/server'
 import { describe, expect, it } from 'vitest'
 import App from '../src/App'
+import type { SignalState } from '../src/chapters/signal/common'
+import { s2Quantize } from '../src/chapters/signal/s2-quantize'
+import { s3Convolution } from '../src/chapters/signal/s3-convolution'
+import { s4Filter } from '../src/chapters/signal/s4-filter'
+import { s5Fft } from '../src/chapters/signal/s5-fft'
+import { s6Cepstrum } from '../src/chapters/signal/s6-cepstrum'
+import { s8Chain } from '../src/chapters/signal/s8-chain'
+import type { Machine, Op } from '../src/core/machine'
 import { A0Level } from '../src/ui/A0Level'
 import { A1Level } from '../src/ui/A1Level'
 import { A2Level } from '../src/ui/A2Level'
@@ -13,7 +21,17 @@ import { A8Level } from '../src/ui/A8Level'
 import { A9Level } from '../src/ui/A9Level'
 import { C0Level, C1Level, C2Level, C3Level, C4Level } from '../src/ui/ChaChaLevels'
 import { P0Level, P1Level, P4Level } from '../src/ui/PrngLevels'
-import { S0Level, S2Level, S6Level } from '../src/ui/SignalLevels'
+import {
+  S0Level,
+  S1Level,
+  S2Level,
+  S3Level,
+  S4Level,
+  S5Level,
+  S6Level,
+  S7Level,
+  S8Level,
+} from '../src/ui/SignalLevels'
 
 /**
  * 渲染冒烟测试。
@@ -132,21 +150,134 @@ describe('界面渲染', () => {
     expect(html).toContain('0/11')
   })
 
-  it('S0/S2/S6：信号世界能渲染，且波形图真的画出来了', () => {
+  it('S0–S8：信号世界九关都能渲染，而且第一屏就是可操作的机器', () => {
     const s0 = plain(renderToString(<S0Level onExit={() => {}} />))
-    expect(s0).toContain('周期与采样率')
-    expect(count(s0, 'wave-line')).toBe(1)
+    expect(s0).toContain('连续信号')
+    expect(s0).toContain('你是一台函数求值器')
+    expect(s0).toContain('描点 · 0/10')
+    expect(count(s0, 'sig-scope-button')).toBe(1)
+    expect(count(s0, 'sig-grid')).toBeGreaterThan(10)
+    expect(s0).toContain('函数求值器')
+
+    const s1 = plain(renderToString(<S1Level onExit={() => {}} />))
+    expect(s1).toContain('采样与混叠')
+    expect(s1).toContain('你是一个采样开关')
+    expect(s1).toContain('采样开关 · 0/10')
+    expect(s1).toContain('闭合开关')
+    expect(count(s1, 'sig-scope')).toBeGreaterThanOrEqual(1)
 
     const s2 = plain(renderToString(<S2Level onExit={() => {}} />))
-    expect(s2).toContain('采样与混叠')
-    expect(s2).toContain('0/4')
-    // 混叠的图是可数的：40 个采样点连成一条线
-    expect(count(s2, 'wave-line')).toBe(1)
-    expect(count(s2, ',')).toBeGreaterThan(29)
+    expect(s2).toContain('量化与编码')
+    expect(s2).toContain('你是一台 ADC')
+    expect(countMatches(s2, /class="sig-level[ "]/g)).toBe(8)
+    expect(countMatches(s2, /class="sig-bit[ "]/g)).toBe(3)
+    expect(s2).toContain('锁存')
+
+    const s3 = plain(renderToString(<S3Level onExit={() => {}} />))
+    expect(s3).toContain('卷积与相关')
+    expect(s3).toContain('你是一台滑动乘加器')
+    expect(s3).toContain('翻转 h')
+    expect(countMatches(s3, /class="sig-delay-cell[ "]/g)).toBeGreaterThanOrEqual(2)
+    expect(s3).toContain('写入输出')
+
+    const s4 = plain(renderToString(<S4Level onExit={() => {}} />))
+    expect(s4).toContain('滤波器')
+    expect(s4).toContain('你是一台差分方程状态机')
+    expect(s4).toContain('FIR')
+    expect(countMatches(s4, /class="sig-delay-cell[ "]/g)).toBe(3)
+
+    const s5 = plain(renderToString(<S5Level onExit={() => {}} />))
+    expect(s5).toContain('DFT 与 FFT')
+    expect(s5).toContain('你是一个蝶形运算单元')
+    expect(s5).toContain('4 点 DFT')
+    expect(count(s5, 'sig-plane-button')).toBe(1)
+    expect(s5).toContain('W_4')
 
     const s6 = plain(renderToString(<S6Level onExit={() => {}} />))
-    expect(s6).toContain('蝶形与 FFT')
-    expect(s6).toContain('0/5')
+    expect(s6).toContain('倒谱')
+    expect(s6).toContain('你是一条变换链')
+    expect(s6).toContain('搭变换链')
+    expect(count(s6, 'sig-chain-node')).toBe(4)
+    expect(s6).toContain('FFT')
+
+    const s7 = plain(renderToString(<S7Level onExit={() => {}} />))
+    expect(s7).toContain('调制与解调')
+    expect(s7).toContain('你是一台混频器')
+    expect(s7).toContain('载波')
+    expect(count(s7, 'sig-spectrum')).toBeGreaterThanOrEqual(1)
+
+    const s8 = plain(renderToString(<S8Level onExit={() => {}} />))
+    expect(s8).toContain('综合信号链')
+    expect(s8).toContain('你是整条链')
+    expect(countMatches(s8, /class="sig-phase[ "]/g)).toBe(10)
+    expect(s8).toContain('采样 64 点')
+    expect(count(s8, 'sig-scope-button')).toBe(0)
+  })
+
+  it('信号关卡的后半段（编码、相关、调系数、蝶形、倒谱、综合链）也能渲染', () => {
+    const restoreS2 = withSignalState(s2Quantize, (state) => state.phase === 1)
+    try {
+      const html = plain(renderToString(<S2Level onExit={() => {}} />))
+      expect(html).toContain('把档位编号写成二进制码')
+      expect(html).toContain('锁存')
+    } finally {
+      restoreS2()
+    }
+
+    const restoreS3 = withSignalState(s3Convolution, (state) => state.phase === 1)
+    try {
+      const html = plain(renderToString(<S3Level onExit={() => {}} />))
+      expect(html).toContain('同一组数，h 不翻转，再做一遍')
+      expect(html).toContain('切到相关模式')
+    } finally {
+      restoreS3()
+    }
+
+    const restoreS4 = withSignalState(s4Filter, (state) => state.phase === 2)
+    try {
+      const html = plain(renderToString(<S4Level onExit={() => {}} />))
+      expect(html).toContain('fs/4 的增益正好是 DC 的一半')
+      expect(count(html, 'sig-scope')).toBeGreaterThanOrEqual(1)
+    } finally {
+      restoreS4()
+    }
+
+    const restoreS5 = withSignalState(s5Fft, (state) => state.phase === 1 && state.reversed)
+    try {
+      const html = plain(renderToString(<S5Level onExit={() => {}} />))
+      expect(html).toContain('一个复数乘加，两个输出')
+      expect(countMatches(html, /class="sig-butterfly[ "]/g)).toBe(1)
+      expect(html).toContain('W_2')
+    } finally {
+      restoreS5()
+    }
+
+    const restoreS6 = withSignalState(s6Cepstrum, (state) => state.phase === 1)
+    try {
+      const html = plain(renderToString(<S6Level onExit={() => {}} />))
+      expect(html).toContain('第一个明显的周期峰')
+      expect(count(html, 'sig-scope-button')).toBe(1)
+    } finally {
+      restoreS6()
+    }
+
+    const restoreS8Filter = withSignalState(s8Chain, (state) => state.phase === 2)
+    try {
+      const html = plain(renderToString(<S8Level onExit={() => {}} />))
+      expect(html).toContain('截止频率')
+      expect(count(html, 'sig-spectrum-pair')).toBe(1)
+    } finally {
+      restoreS8Filter()
+    }
+
+    const restoreS8Peak = withSignalState(s8Chain, (state) => state.phase === 7)
+    try {
+      const html = plain(renderToString(<S8Level onExit={() => {}} />))
+      expect(html).toContain('quefrency（样本）')
+      expect(count(html, 'sig-scope-button')).toBe(1)
+    } finally {
+      restoreS8Peak()
+    }
   })
 
   it('P0/P1/P4：LCG、Xorshift、CSPRNG 都能渲染', () => {
@@ -212,6 +343,34 @@ describe('界面渲染', () => {
 
 function plain(html: string): string {
   return html.replace(/<!-- -->/g, '')
+}
+
+/**
+ * 渲染测试只能从初始状态开始，但很多关卡的关键操作在第二、第三段。
+ * 这里临时替换 machine.init，用 expected 把状态推进到目标阶段，渲染完再还原。
+ * 它不替代交互测试，只保证"后半段的 JSX 不会炸"。
+ */
+function withSignalState<S extends SignalState, O extends Op>(
+  machine: Machine<S, O, void>,
+  predicate: (state: S) => boolean,
+): () => void {
+  const original = machine.init
+  machine.init = (seed, assist) => {
+    let state = original(seed, assist)
+    for (let step = 0; step < 200; step++) {
+      if (predicate(state)) break
+      if (machine.status(state) !== 'running') break
+      const op = machine.expected(state)
+      if (op === null) break
+      const result = machine.step(state, op)
+      if (!result.ok) break
+      state = result.state
+    }
+    return state
+  }
+  return () => {
+    machine.init = original
+  }
 }
 
 function count(html: string, needle: string): number {
