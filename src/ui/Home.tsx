@@ -3,6 +3,7 @@ import { BOARDS, type BoardId, LEVELS, levelsOfBoard } from '../chapters/registr
 import { parseHex, toHex } from '../core/hex'
 import { encryptTraced } from '../domains/aes'
 import { Matrix } from './Matrix'
+import { Notice } from './Notice'
 
 const FIPS_B = {
   key: '2b7e151628aed2a6abf7158809cf4f3c',
@@ -47,6 +48,8 @@ export function Home({ onOpen }: { onOpen: (id: string) => void }) {
           第一次带你走一遍，之后可以跳过，但你跳过的每一步都会被记下来。
         </p>
       </header>
+
+      <Notice />
 
       <section className="boards">
         {BOARDS.map((board) => {

@@ -27,6 +27,15 @@ describe('界面渲染', () => {
     expect(html).toContain('一轮')
   })
 
+  it('首页：游玩声明在最前面，讲清枯燥是设计的一部分', () => {
+    const html = plain(renderToString(<App />))
+    expect(html).toContain('游玩声明')
+    expect(html).toContain('手算 2^65536')
+    expect(html).toContain('这份枯燥是刻意的')
+    // 声明必须排在板块概览之前
+    expect(html.indexOf('游玩声明')).toBeLessThan(html.indexOf('信号世界'))
+  })
+
   it('首页：六个板块概览，规划中的关卡以坑位形式列出', () => {
     const html = plain(renderToString(<App />))
     expect(html).toContain('信号世界')
