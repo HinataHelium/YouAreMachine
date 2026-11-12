@@ -9,11 +9,44 @@ import { A6Level } from './ui/A6Level'
 import { A7Level } from './ui/A7Level'
 import { A8Level } from './ui/A8Level'
 import { A9Level } from './ui/A9Level'
+import { C0Level, C1Level, C2Level, C3Level, C4Level } from './ui/ChaChaLevels'
 import { Home } from './ui/Home'
 
-type Screen = 'home' | 'a0' | 'a1' | 'a2' | 'a3' | 'a4' | 'a5' | 'a6' | 'a7' | 'a8' | 'a9'
+type Screen =
+  | 'home'
+  | 'a0'
+  | 'a1'
+  | 'a2'
+  | 'a3'
+  | 'a4'
+  | 'a5'
+  | 'a6'
+  | 'a7'
+  | 'a8'
+  | 'a9'
+  | 'c0'
+  | 'c1'
+  | 'c2'
+  | 'c3'
+  | 'c4'
 
-const LEVEL_SCREENS = ['a0', 'a1', 'a2', 'a3', 'a4', 'a5', 'a6', 'a7', 'a8', 'a9'] as const
+const LEVEL_SCREENS = [
+  'a0',
+  'a1',
+  'a2',
+  'a3',
+  'a4',
+  'a5',
+  'a6',
+  'a7',
+  'a8',
+  'a9',
+  'c0',
+  'c1',
+  'c2',
+  'c3',
+  'c4',
+] as const
 
 export default function App() {
   const [screen, setScreen] = useState<Screen>('home')
@@ -36,6 +69,11 @@ export default function App() {
       {screen === 'a7' ? <A7Level onExit={() => setScreen('home')} /> : null}
       {screen === 'a8' ? <A8Level onExit={() => setScreen('home')} /> : null}
       {screen === 'a9' ? <A9Level onExit={() => setScreen('home')} /> : null}
+      {screen === 'c0' ? <C0Level onExit={() => setScreen('home')} /> : null}
+      {screen === 'c1' ? <C1Level onExit={() => setScreen('home')} /> : null}
+      {screen === 'c2' ? <C2Level onExit={() => setScreen('home')} /> : null}
+      {screen === 'c3' ? <C3Level onExit={() => setScreen('home')} /> : null}
+      {screen === 'c4' ? <C4Level onExit={() => setScreen('home')} /> : null}
     </main>
   )
 }

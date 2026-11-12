@@ -11,6 +11,7 @@ import { A6Level } from '../src/ui/A6Level'
 import { A7Level } from '../src/ui/A7Level'
 import { A8Level } from '../src/ui/A8Level'
 import { A9Level } from '../src/ui/A9Level'
+import { C0Level, C1Level, C2Level, C3Level, C4Level } from '../src/ui/ChaChaLevels'
 
 /**
  * 渲染冒烟测试。
@@ -127,6 +128,28 @@ describe('界面渲染', () => {
     expect(count(html, 'order-palette')).toBe(1)
     // 还没进入逆运算阶段，状态矩阵不该出现
     expect(html).toContain('0/11')
+  })
+
+  it('C0/C1/C2/C3/C4：五关都能渲染', () => {
+    const c0 = plain(renderToString(<C0Level onExit={() => {}} />))
+    expect(c0).toContain('装配状态')
+    expect(c0).toContain('0/4')
+
+    const c1 = plain(renderToString(<C1Level onExit={() => {}} />))
+    expect(c1).toContain('Quarter Round')
+    expect(c1).toContain('0/12')
+
+    const c2 = plain(renderToString(<C2Level onExit={() => {}} />))
+    expect(c2).toContain('对角轮')
+    expect(count(c2, 'chacha-cell')).toBe(16)
+
+    const c3 = plain(renderToString(<C3Level onExit={() => {}} />))
+    expect(c3).toContain('加回原状')
+    expect(c3).toContain('0/4')
+
+    const c4 = plain(renderToString(<C4Level onExit={() => {}} />))
+    expect(c4).toContain('ARX vs S-box')
+    expect(c4).toContain('0/3')
   })
 
   it('A9：考试开头是第 1 题，参考资料可查', () => {

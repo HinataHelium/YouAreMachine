@@ -133,7 +133,7 @@ export const LEVELS: readonly LevelEntry[] = [
     title: '装配状态',
     tagline: '常量 + 密钥 + 计数器 + nonce',
     minutes: 6,
-    ready: false,
+    ready: true,
   },
   {
     id: 'c1',
@@ -142,7 +142,7 @@ export const LEVELS: readonly LevelEntry[] = [
     title: 'Quarter Round',
     tagline: '加减与旋转，没有一张表',
     minutes: 12,
-    ready: false,
+    ready: true,
   },
   {
     id: 'c2',
@@ -151,7 +151,7 @@ export const LEVELS: readonly LevelEntry[] = [
     title: '双轮',
     tagline: '列轮 + 对角轮',
     minutes: 10,
-    ready: false,
+    ready: true,
   },
   {
     id: 'c3',
@@ -160,7 +160,7 @@ export const LEVELS: readonly LevelEntry[] = [
     title: '加回原状',
     tagline: '为什么末步必须加回初始状态',
     minutes: 8,
-    ready: false,
+    ready: true,
   },
   {
     id: 'c4',
@@ -169,7 +169,7 @@ export const LEVELS: readonly LevelEntry[] = [
     title: 'ARX vs S-box',
     tagline: '查表换速度的代价',
     minutes: 10,
-    ready: false,
+    ready: true,
   },
 
   // ---- 密码学 · 椭圆曲线 ----
