@@ -86,6 +86,7 @@ npm run build
 
 ## 文档
 
+- [交接文档（接手先读这个）](HANDOVER.md)
 - [板块规划（六板块 + 全部关卡表）](docs/boards.md)
 - [架构与引擎选型](docs/architecture.md)
 - [开发路线图](docs/roadmap.md)
