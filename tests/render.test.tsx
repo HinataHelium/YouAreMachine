@@ -10,6 +10,7 @@ import { A5Level } from '../src/ui/A5Level'
 import { A6Level } from '../src/ui/A6Level'
 import { A7Level } from '../src/ui/A7Level'
 import { A8Level } from '../src/ui/A8Level'
+import { A9Level } from '../src/ui/A9Level'
 
 /**
  * 渲染冒烟测试。
@@ -126,6 +127,14 @@ describe('界面渲染', () => {
     expect(count(html, 'order-palette')).toBe(1)
     // 还没进入逆运算阶段，状态矩阵不该出现
     expect(html).toContain('0/11')
+  })
+
+  it('A9：考试开头是第 1 题，参考资料可查', () => {
+    const html = plain(renderToString(<A9Level onExit={() => {}} />))
+    expect(html).toContain('考试')
+    expect(html).toContain('0/8')
+    expect(html).toContain('参考资料')
+    expect(html).toContain('交卷')
   })
 
   it('A8：一进来就是手动接块，图与接线图同时可见', () => {

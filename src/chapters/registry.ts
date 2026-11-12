@@ -120,9 +120,9 @@ export const LEVELS: readonly LevelEntry[] = [
     board: 'crypto',
     code: 'A9',
     title: '考试',
-    tagline: '随机抽样 + 计时 + 无提示',
-    minutes: 10,
-    ready: false,
+    tagline: '八道题 · 六个维度 · 按维度给分',
+    minutes: 12,
+    ready: true,
   },
 
   // ---- 密码学 · ChaCha20 ----
