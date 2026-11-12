@@ -13,10 +13,10 @@
 | 技术栈   | TypeScript + React 19 + Vite，纯前端，无后端       |
 | 包管理   | **npm**（不是 pnpm，本机没装）                     |
 | 版本     | 0.9.0                                              |
-| 测试     | **197 项全绿**，`npm run check` 必须为 0           |
-| 已实现   | AES（A0–A9，10 关）+ ChaCha20（C0–C4，5 关）       |
+| 测试     | **223 项全绿**，`npm run check` 必须为 0           |
+| 已实现   | AES 10 关 + ChaCha20 5 关 + PRNG 5 关              |
 | 规划     | 六板块共 60 关，其中 50 关是占位（`ready: false`） |
-| 现在该做 | PRNG 家族（P0–P4）                                 |
+| 现在该做 | 椭圆曲线（E0–E6）或信号世界（S0–S6）               |
 
 **一句话判断你有没有接对**：`npm run check` 绿、`npx vite build` 通过、`git status` 干净。
 

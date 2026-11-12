@@ -245,7 +245,7 @@ export const LEVELS: readonly LevelEntry[] = [
     title: 'LCG',
     tagline: '一行公式的伪随机，低位很差',
     minutes: 8,
-    ready: false,
+    ready: true,
   },
   {
     id: 'p1',
@@ -254,7 +254,7 @@ export const LEVELS: readonly LevelEntry[] = [
     title: 'Xorshift',
     tagline: '三次移位异或',
     minutes: 10,
-    ready: false,
+    ready: true,
   },
   {
     id: 'p2',
@@ -263,7 +263,7 @@ export const LEVELS: readonly LevelEntry[] = [
     title: 'PCG / xoroshiro',
     tagline: '输出函数与多字状态',
     minutes: 12,
-    ready: false,
+    ready: true,
   },
   {
     id: 'p3',
@@ -272,7 +272,7 @@ export const LEVELS: readonly LevelEntry[] = [
     title: 'MT19937',
     tagline: '624 个字，tempering 之后还是可预测',
     minutes: 18,
-    ready: false,
+    ready: true,
   },
   {
     id: 'p4',
@@ -281,7 +281,7 @@ export const LEVELS: readonly LevelEntry[] = [
     title: 'CSPRNG',
     tagline: '熵池、fork 安全、ChaCha20 做 DRBG',
     minutes: 12,
-    ready: false,
+    ready: true,
   },
 
   // ---- 网络世界 ----

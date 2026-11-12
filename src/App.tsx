@@ -11,6 +11,7 @@ import { A8Level } from './ui/A8Level'
 import { A9Level } from './ui/A9Level'
 import { C0Level, C1Level, C2Level, C3Level, C4Level } from './ui/ChaChaLevels'
 import { Home } from './ui/Home'
+import { P0Level, P1Level, P2Level, P3Level, P4Level } from './ui/PrngLevels'
 
 type Screen =
   | 'home'
@@ -29,6 +30,11 @@ type Screen =
   | 'c2'
   | 'c3'
   | 'c4'
+  | 'p0'
+  | 'p1'
+  | 'p2'
+  | 'p3'
+  | 'p4'
 
 const LEVEL_SCREENS = [
   'a0',
@@ -46,6 +52,11 @@ const LEVEL_SCREENS = [
   'c2',
   'c3',
   'c4',
+  'p0',
+  'p1',
+  'p2',
+  'p3',
+  'p4',
 ] as const
 
 export default function App() {
@@ -74,6 +85,11 @@ export default function App() {
       {screen === 'c2' ? <C2Level onExit={() => setScreen('home')} /> : null}
       {screen === 'c3' ? <C3Level onExit={() => setScreen('home')} /> : null}
       {screen === 'c4' ? <C4Level onExit={() => setScreen('home')} /> : null}
+      {screen === 'p0' ? <P0Level onExit={() => setScreen('home')} /> : null}
+      {screen === 'p1' ? <P1Level onExit={() => setScreen('home')} /> : null}
+      {screen === 'p2' ? <P2Level onExit={() => setScreen('home')} /> : null}
+      {screen === 'p3' ? <P3Level onExit={() => setScreen('home')} /> : null}
+      {screen === 'p4' ? <P4Level onExit={() => setScreen('home')} /> : null}
     </main>
   )
 }

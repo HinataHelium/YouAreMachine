@@ -12,6 +12,7 @@ import { A7Level } from '../src/ui/A7Level'
 import { A8Level } from '../src/ui/A8Level'
 import { A9Level } from '../src/ui/A9Level'
 import { C0Level, C1Level, C2Level, C3Level, C4Level } from '../src/ui/ChaChaLevels'
+import { P0Level, P1Level, P4Level } from '../src/ui/PrngLevels'
 
 /**
  * 渲染冒烟测试。
@@ -128,6 +129,20 @@ describe('界面渲染', () => {
     expect(count(html, 'order-palette')).toBe(1)
     // 还没进入逆运算阶段，状态矩阵不该出现
     expect(html).toContain('0/11')
+  })
+
+  it('P0/P1/P4：LCG、Xorshift、CSPRNG 都能渲染', () => {
+    const p0 = plain(renderToString(<P0Level onExit={() => {}} />))
+    expect(p0).toContain('LCG')
+    expect(p0).toContain('0/4')
+
+    const p1 = plain(renderToString(<P1Level onExit={() => {}} />))
+    expect(p1).toContain('Xorshift')
+    expect(p1).toContain('0/4')
+
+    const p4 = plain(renderToString(<P4Level onExit={() => {}} />))
+    expect(p4).toContain('CSPRNG')
+    expect(p4).toContain('0/3')
   })
 
   it('C0/C1/C2/C3/C4：五关都能渲染', () => {
