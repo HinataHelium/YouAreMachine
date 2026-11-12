@@ -1,149 +1,171 @@
 import { describe, expect, it } from 'vitest'
 import {
+  A8_SCHEDULE,
+  type A8BlockStep,
+  type A8State,
   a8Modes,
   buildImage,
   ctrKeystream,
   distinctBlocks,
   duplicateFlags,
-  EXPERIMENTS,
   encryptCbc,
   encryptCtr,
   encryptEcb,
+  expectedValues,
+  MANUAL_BLOCKS,
+  QUESTIONS,
   sliceBlock,
   TOTAL_BLOCKS,
   xorBytes,
 } from '../src/chapters/a8-modes'
+import { toHex } from '../src/core/hex'
 import { ASSIST_GUIDED, runToEnd } from '../src/core/machine'
 import { encryptBlock } from '../src/domains/aes'
 
 const SEED = 'modes'
 
-function init() {
+function init(): A8State {
   return a8Modes.init(SEED, ASSIST_GUIDED)
 }
 
 describe('A8 · 分组模式', () => {
-  it('seed 决定题目，图像是 16 个块', () => {
-    const state = init()
-    expect(a8Modes.init(SEED, ASSIST_GUIDED)).toEqual(state)
-    expect(state.image).toHaveLength(256)
-    expect(state.key).toHaveLength(16)
+  it('seed 决定题目，图是 16 个块', () => {
+    expect(a8Modes.init(SEED, ASSIST_GUIDED)).toEqual(init())
+    expect(init().image).toHaveLength(256)
+    expect(init().key).toHaveLength(16)
     expect(TOTAL_BLOCKS).toBe(16)
   })
 
-  it('明文图本身就有重复块（背景行 + 对称的圆）', () => {
-    const image = buildImage(SEED)
-    expect(distinctBlocks(image)).toBeLessThan(TOTAL_BLOCKS)
+  it('手动接的块里，第 0 块和第 1 块明文完全相同', () => {
+    const state = init()
+    expect(sliceBlock(state.image, 0)).toEqual(sliceBlock(state.image, 1))
+    expect(MANUAL_BLOCKS).toEqual([0, 1, 5])
   })
 
-  it('ECB 用的是真 AES：第 0 块等于 encryptBlock', () => {
+  it('ECB：相同的明文块得到相同的密文块', () => {
     const state = init()
     const cipher = encryptEcb(state.image, state.key)
-    const expected = Array.from(
-      encryptBlock(Uint8Array.from(sliceBlock(state.image, 0)), Uint8Array.from(state.key)),
-    )
-    expect(sliceBlock(cipher, 0)).toEqual(expected)
-  })
-
-  it('ECB 保留重复：密文块数少于 16', () => {
-    const state = init()
-    const cipher = encryptEcb(state.image, state.key)
+    expect(sliceBlock(cipher, 0)).toEqual(sliceBlock(cipher, 1))
     expect(distinctBlocks(cipher)).toBeLessThan(TOTAL_BLOCKS)
-    // 重复的位置与明文一致
     expect(duplicateFlags(cipher)).toEqual(duplicateFlags(state.image))
   })
 
-  it('CBC 打散重复：16 个块互不相同', () => {
+  it('ECB 用的是真 AES', () => {
+    const state = init()
+    const cipher = encryptEcb(state.image, state.key)
+    expect(sliceBlock(cipher, 0)).toEqual(
+      Array.from(
+        encryptBlock(Uint8Array.from(sliceBlock(state.image, 0)), Uint8Array.from(state.key)),
+      ),
+    )
+  })
+
+  it('CBC：把重复彻底打散，16 块全不同', () => {
     const state = init()
     const cipher = encryptCbc(state.image, state.key, state.iv)
     expect(distinctBlocks(cipher)).toBe(TOTAL_BLOCKS)
+    expect(sliceBlock(cipher, 0)).not.toEqual(sliceBlock(cipher, 1))
   })
 
-  it('CBC 的每一块都依赖前一块：改 IV 会改变整条密文', () => {
+  it('CBC 第 0 块的输入是「明文 ⊕ IV」', () => {
     const state = init()
-    const a = encryptCbc(state.image, state.key, state.iv)
-    const flippedIv = [...state.iv]
-    flippedIv[0] = (flippedIv[0] as number) ^ 0x01
-    const b = encryptCbc(state.image, state.key, flippedIv)
-    expect(a[0]).not.toBe(b[0])
-    // 16 块全变
-    for (let index = 0; index < TOTAL_BLOCKS; index++) {
-      expect(sliceBlock(a, index)).not.toEqual(sliceBlock(b, index))
-    }
+    const step = A8_SCHEDULE.find(
+      (entry): entry is A8BlockStep =>
+        entry.kind === 'block' && entry.mode === 'cbc' && entry.block === 0,
+    )
+    if (!step) throw new Error('找不到 CBC 第 0 块')
+    const expected = expectedValues(state, step)
+    const manual = [0, 1, 2, 3].map(
+      (at) => (sliceBlock(state.image, 0)[at] as number) ^ (state.iv[at] as number),
+    )
+    expect(expected).toEqual(manual)
   })
 
-  it('CTR 逐块异或密钥流，16 块互不相同', () => {
+  it('CTR：密钥流来自 E(nonce‖计数)，密文 = 明文 ⊕ 密钥流', () => {
     const state = init()
     const cipher = encryptCtr(state.image, state.key, state.nonce)
     expect(distinctBlocks(cipher)).toBe(TOTAL_BLOCKS)
 
-    // 第一块 = 明文 ⊕ keystream
     const keystream = ctrKeystream(state.key, state.nonce, 0)
-    const expected = sliceBlock(state.image, 0).map((byte, i) => byte ^ (keystream[i] as number))
-    expect(sliceBlock(cipher, 0)).toEqual(expected)
+    const manual = [0, 1, 2, 3].map(
+      (at) => (sliceBlock(state.image, 0)[at] as number) ^ (keystream[at] as number),
+    )
+
+    const step = A8_SCHEDULE.find(
+      (entry): entry is A8BlockStep =>
+        entry.kind === 'block' && entry.mode === 'ctr' && entry.block === 0,
+    )
+    if (!step) throw new Error('找不到 CTR 第 0 块')
+    expect(expectedValues(state, step)).toEqual(manual)
+    expect(sliceBlock(cipher, 0).slice(0, 4)).toEqual(manual)
   })
 
-  it('CTR 没有扩散：改动明文一个比特只影响一个密文块', () => {
-    const state = init()
-    const flipped = [...state.image]
-    flipped[0] = (flipped[0] as number) ^ 0x01
+  it('行程表 14 步：三模式各 3 块 + 1 次补齐，再加两问', () => {
+    expect(A8_SCHEDULE).toHaveLength(3 * (MANUAL_BLOCKS.length + 1) + QUESTIONS.length)
+    expect(A8_SCHEDULE.at(-1)?.kind).toBe('question')
+  })
 
-    const a = encryptCtr(state.image, state.key, state.nonce)
-    const b = encryptCtr(flipped, state.key, state.nonce)
+  it('自动通关，14 步', () => {
+    const run = runToEnd(a8Modes, init())
+    expect(run.ok).toBe(true)
+    expect(run.ops).toHaveLength(14)
+  })
 
-    let changed = 0
-    for (let index = 0; index < TOTAL_BLOCKS; index++) {
-      if (sliceBlock(a, index).join(',') !== sliceBlock(b, index).join(',')) changed++
+  it('接错了被拒绝，进度不前进', () => {
+    let state = init()
+
+    // 一路推进到 CBC 的第 0 块（中间要穿过 ECB 的三块和一次补齐）
+    for (let guard = 0; guard < 12; guard++) {
+      const step = A8_SCHEDULE[state.index]
+      if (step?.kind === 'block' && step.mode === 'cbc') break
+      const next = a8Modes.expected(state)
+      if (!next) break
+      const result = a8Modes.step(state, next)
+      if (!result.ok) throw new Error(result.misstep.message)
+      state = result.state
     }
-    expect(changed).toBe(1)
+
+    const step = A8_SCHEDULE[state.index]
+    expect(step).toMatchObject({ kind: 'block', mode: 'cbc', block: 0 })
+
+    const bad = a8Modes.step(state, { kind: 'block', values: [0, 0, 0, 0] })
+    expect(bad.ok).toBe(false)
+    if (!bad.ok) {
+      expect(bad.misstep.kind).toBe('wrong-value')
+      expect(bad.state.index).toBe(state.index)
+      expect(bad.state.mistakes).toBe(1)
+    }
+  })
+
+  it('问答答错被拒绝', () => {
+    let state = init()
+    while (state.index < A8_SCHEDULE.length - QUESTIONS.length) {
+      const next = a8Modes.expected(state)
+      if (!next) break
+      const result = a8Modes.step(state, next)
+      if (!result.ok) throw new Error(result.misstep.message)
+      state = result.state
+    }
+
+    const first = QUESTIONS[0]
+    if (!first) throw new Error('没有题目')
+    const wrong = (first.answer + 1) % first.options.length
+    const bad = a8Modes.step(state, { kind: 'question', choice: wrong })
+    expect(bad.ok).toBe(false)
+    if (!bad.ok) expect(bad.state.mistakes).toBe(1)
   })
 
   it('nonce 重用：C1 ⊕ C2 = P1 ⊕ P2', () => {
     const state = init()
+    const other = [...state.image.slice(16), ...state.image.slice(0, 16)]
+
     const first = encryptCtr(state.image, state.key, state.nonce)
-    const second = encryptCtr(state.imageShifted, state.key, state.nonce)
-
-    const cipherXor = xorBytes(first, second)
-    const plainXor = xorBytes(state.image, state.imageShifted)
-    expect(cipherXor).toEqual(plainXor)
+    const second = encryptCtr(other, state.key, state.nonce)
+    expect(xorBytes(first, second)).toEqual(xorBytes(state.image, other))
   })
 
-  it('四个实验，八个操作', () => {
-    expect(EXPERIMENTS).toHaveLength(4)
-    const run = runToEnd(a8Modes, init())
-    expect(run.ok).toBe(true)
-    expect(run.ops).toHaveLength(8)
-  })
-
-  it('预测错了被拒绝，进度不前进', () => {
-    const state = init()
-    const first = EXPERIMENTS[0]
-    if (!first) throw new Error('没有实验')
-    const wrong = (first.answer + 1) % first.options.length
-    const result = a8Modes.step(state, { kind: 'answer', choice: wrong })
-    expect(result.ok).toBe(false)
-    if (!result.ok) {
-      expect(result.misstep.kind).toBe('wrong-value')
-      expect(result.state.index).toBe(0)
-      expect(result.state.answered).toBe(false)
-      expect(result.state.mistakes).toBe(1)
-    }
-  })
-
-  it('答对之后才能进入下一步', () => {
-    const state = init()
-    const first = EXPERIMENTS[0]
-    if (!first) throw new Error('没有实验')
-
-    const wrongStep = a8Modes.step(state, { kind: 'next' })
-    expect(wrongStep.ok).toBe(false)
-
-    const answered = a8Modes.step(state, { kind: 'answer', choice: first.answer })
-    expect(answered.ok).toBe(true)
-    if (!answered.ok) return
-
-    const next = a8Modes.step(answered.state, { kind: 'next' })
-    expect(next.ok).toBe(true)
-    if (next.ok) expect(next.state.index).toBe(1)
+  it('图像本身有重复块，顶上两行是纯背景', () => {
+    expect(distinctBlocks(buildImage(SEED))).toBeLessThan(TOTAL_BLOCKS)
+    expect(toHex(buildImage(SEED).slice(0, 4))).toBe('22222222')
   })
 })

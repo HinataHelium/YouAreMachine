@@ -110,18 +110,20 @@ describe('界面渲染', () => {
     expect(html).toContain('0/11')
   })
 
-  it('A8：答题前就能看见明文图，四个实验，并带模式对照表', () => {
+  it('A8：一进来就是手动接块，图与接线图同时可见', () => {
     const html = plain(renderToString(<A8Level onExit={() => {}} />))
     expect(html).toContain('分组模式')
     expect(html).toContain('ECB · 每块各干各的')
-    expect(html).toContain('结构会原样泄漏')
-    expect(html).toContain('0/4')
-    // 图必须在提问之前就渲染出来：16×16 = 256 个像素
+    expect(html).toContain('第 0 块')
+    expect(html).toContain('原样送进 AES')
+    expect(html).toContain('0/14')
+    // 图从一开始就在：16×16 = 256 个像素，且当前块高亮
     expect(count(html, 'img-pixel')).toBe(256)
+    expect(count(html, 'is-current')).toBeGreaterThanOrEqual(16)
     expect(html).toContain('rgb(214, 214, 214)')
     expect(html).toContain('rgb(34, 34, 34)')
-    expect(html).toContain('三种模式对照')
-    expect(count(html, 'mode-table')).toBe(1)
+    // 接线图也在
+    expect(html).toContain('flow-box')
   })
 })
 

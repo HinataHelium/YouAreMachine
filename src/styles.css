@@ -1846,6 +1846,12 @@ body {
   display: block;
 }
 
+.img-pixel.is-current {
+  outline: 1px solid var(--amber);
+  outline-offset: -1px;
+  z-index: 1;
+}
+
 .mode-note {
   max-width: 260px;
   align-self: center;
@@ -1907,4 +1913,123 @@ body {
 
 .mode-table td:first-child {
   color: var(--cyan);
+}
+
+/* ---------- 模式接线 ---------- */
+
+.flow {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  flex-wrap: wrap;
+  padding: 8px 10px;
+  border: 1px solid var(--line-soft);
+  background: rgba(4, 18, 26, 0.7);
+}
+
+.flow-box {
+  font-size: 11px;
+  padding: 4px 9px;
+  border: 1px solid var(--line-soft);
+  color: var(--ink);
+  background: rgba(10, 26, 36, 0.9);
+}
+
+.flow-box.is-machine {
+  border-color: var(--cyan);
+  color: var(--cyan);
+}
+
+.flow-box.is-extra {
+  border-color: var(--amber);
+  color: var(--amber);
+}
+
+.flow-op {
+  color: var(--amber);
+  font-size: 14px;
+}
+
+.flow-arrow {
+  color: var(--line);
+}
+
+.flow-note {
+  font-size: 10px;
+  color: var(--ink-dim);
+  margin-left: 8px;
+  letter-spacing: 0.06em;
+}
+
+.xor-row {
+  display: flex;
+  align-items: flex-end;
+  gap: 12px;
+  flex-wrap: wrap;
+  padding: 8px 10px;
+  border: 1px solid var(--line-soft);
+  background: rgba(4, 18, 26, 0.7);
+}
+
+.byte-chunk {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+
+.byte-chunk-label {
+  font-size: 9.5px;
+  letter-spacing: 0.1em;
+  color: var(--ink-dim);
+}
+
+.byte-chunk code {
+  font-size: 13px;
+  color: var(--ink);
+  letter-spacing: 0.08em;
+}
+
+.xor-sign {
+  font-size: 15px;
+  color: var(--amber);
+  padding-bottom: 1px;
+}
+
+.xor-answer {
+  font-size: 15px;
+  color: var(--line);
+}
+
+.block-strip {
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+}
+
+.block-line {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.block-label {
+  width: 36px;
+  font-size: 9.5px;
+  color: var(--ink-dim);
+}
+
+.block-pixels {
+  display: flex;
+}
+
+.block-pixel {
+  width: 10px;
+  height: 10px;
+  display: block;
+}
+
+.conclusions {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
 }
