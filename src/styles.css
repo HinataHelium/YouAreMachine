@@ -2039,3 +2039,68 @@ body {
   flex-direction: column;
   gap: 8px;
 }
+
+/* ---------- 板块与规划 ---------- */
+
+.boards {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(190px, 1fr));
+  gap: 10px;
+}
+
+.planned {
+  border: 1px dashed var(--line);
+  background: rgba(6, 19, 27, 0.5);
+  padding: 12px 16px;
+}
+
+.planned > summary {
+  cursor: pointer;
+  font-size: 12px;
+  letter-spacing: 0.1em;
+  color: var(--ink-dim);
+}
+
+.planned > summary:hover {
+  color: var(--cyan);
+}
+
+.planned-body {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  margin-top: 14px;
+}
+
+.planned-group {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.planned-board {
+  font-size: 10px;
+  letter-spacing: 0.16em;
+  color: var(--cyan);
+}
+
+.planned-chips {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+
+.planned-chip {
+  font-size: 10.5px;
+  color: var(--ink-dim);
+  border: 1px solid var(--line-soft);
+  padding: 2px 8px;
+  border-radius: 999px;
+}
+
+.planned-chip b {
+  color: var(--line);
+  font-weight: 400;
+  margin-right: 5px;
+  letter-spacing: 0.08em;
+}

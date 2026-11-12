@@ -1,5 +1,5 @@
 import { useMemo, useState } from 'react'
-import { LEVELS } from '../chapters/registry'
+import { BOARDS, type BoardId, LEVELS, levelsOfBoard } from '../chapters/registry'
 import { parseHex, toHex } from '../core/hex'
 import { encryptTraced } from '../domains/aes'
 import { Matrix } from './Matrix'
@@ -10,13 +10,6 @@ const FIPS_B = {
   ciphertext: '3925841d02dc09fbdc118597196a0b32',
 }
 
-const MODULES = [
-  { name: '密码学', detail: 'AES · RSA · Enigma', status: '进行中', hot: true },
-  { name: '网络世界', detail: '握手 · 挥手 · TLS · 事件循环', status: '待启动', hot: false },
-  { name: '系统底层', detail: '内核态 · 流水线 · ROB', status: '待启动', hot: false },
-  { name: '形式语法', detail: '0/1/2/3 型 · AST · 编译器', status: '待启动', hot: false },
-] as const
-
 type Demo =
   | { ok: true; traced: ReturnType<typeof encryptTraced>; ciphertext: string; matches: boolean }
   | { ok: false; error: string }
@@ -24,6 +17,9 @@ type Demo =
 export function Home({ onOpen }: { onOpen: (id: string) => void }) {
   const [keyText, setKeyText] = useState(FIPS_B.key)
   const [plainText, setPlainText] = useState(FIPS_B.plaintext)
+
+  const ready = LEVELS.filter((level) => level.ready)
+  const planned = LEVELS.filter((level) => !level.ready)
 
   const demo = useMemo<Demo>(() => {
     try {
@@ -44,7 +40,7 @@ export function Home({ onOpen }: { onOpen: (id: string) => void }) {
   return (
     <>
       <header className="hero">
-        <p className="eyebrow">YOU ARE MACHINE · 0.8.0</p>
+        <p className="eyebrow">YOU ARE MACHINE · 0.9.0</p>
         <h1>你不是在操作机器，你就是机器。</h1>
         <p className="lede">
           查表、进位、同余、流水线冒险 —— 全部按真实原理走，只简化操作粒度。
@@ -52,40 +48,70 @@ export function Home({ onOpen }: { onOpen: (id: string) => void }) {
         </p>
       </header>
 
-      <section className="modules">
-        {MODULES.map((module) => (
-          <article key={module.name} className={module.hot ? 'card card-hot' : 'card'}>
-            <h2>{module.name}</h2>
-            <p>{module.detail}</p>
-            <span className="tag">{module.status}</span>
-          </article>
-        ))}
+      <section className="boards">
+        {BOARDS.map((board) => {
+          const levels = levelsOfBoard(board.id)
+          const done = levels.filter((level) => level.ready).length
+          return (
+            <article key={board.id} className={done > 0 ? 'card card-hot' : 'card'}>
+              <h2>{board.name}</h2>
+              <p>{board.detail}</p>
+              <span className="tag">
+                {done > 0 ? `${done} / ${levels.length} 可玩` : `${levels.length} 关规划中`}
+              </span>
+            </article>
+          )
+        })}
       </section>
 
       <section>
         <div className="section-head">
-          <h2>密码学 · AES</h2>
-          <p className="hint">从「成为字节」开始，先把状态布局和一步轮函数做熟，再谈十轮。</p>
+          <h2>现在能玩</h2>
+          <p className="hint">
+            {ready.length} 关 · 全部是逐层推进的"你是机器"，没有一道选择题混在里面
+          </p>
         </div>
         <div className="levels">
-          {LEVELS.map((level) => (
+          {ready.map((level) => (
             <button
               key={level.id}
               type="button"
-              className={level.ready ? 'level-card level-card-ready' : 'level-card'}
-              disabled={!level.ready}
+              className="level-card level-card-ready"
               onClick={() => onOpen(level.id)}
             >
-              <span className="level-code">{level.code}</span>
+              <span className="level-code">
+                {level.code} · {boardName(level.board)}
+              </span>
               <span className="level-title">{level.title}</span>
               <span className="level-tagline">{level.tagline}</span>
-              <span className="level-meta">
-                {level.ready ? `约 ${level.minutes} 分钟` : '待开放'}
-              </span>
+              <span className="level-meta">约 {level.minutes} 分钟</span>
             </button>
           ))}
         </div>
       </section>
+
+      <details className="planned">
+        <summary>规划中的 {planned.length} 关（点开看坑位）</summary>
+        <div className="planned-body">
+          {BOARDS.map((board) => {
+            const levels = levelsOfBoard(board.id).filter((level) => !level.ready)
+            if (levels.length === 0) return null
+            return (
+              <div key={board.id} className="planned-group">
+                <span className="planned-board">{board.name}</span>
+                <div className="planned-chips">
+                  {levels.map((level) => (
+                    <span key={level.id} className="planned-chip" title={level.tagline}>
+                      <b>{level.code}</b>
+                      {level.title}
+                    </span>
+                  ))}
+                </div>
+              </div>
+            )
+          })}
+        </div>
+      </details>
 
       <section className="panel">
         <div className="panel-head">
@@ -195,4 +221,8 @@ export function Home({ onOpen }: { onOpen: (id: string) => void }) {
       </footer>
     </>
   )
+}
+
+function boardName(id: BoardId): string {
+  return BOARDS.find((board) => board.id === id)?.name ?? id
 }

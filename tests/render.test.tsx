@@ -27,6 +27,15 @@ describe('界面渲染', () => {
     expect(html).toContain('一轮')
   })
 
+  it('首页：六个板块概览，规划中的关卡以坑位形式列出', () => {
+    const html = plain(renderToString(<App />))
+    expect(html).toContain('信号世界')
+    expect(html).toContain('AI')
+    expect(html).toContain('规划中的')
+    expect(count(html, 'class="card')).toBe(6)
+    expect(count(html, 'planned-chip')).toBeGreaterThan(30)
+  })
+
   it('首页：AES 自检徽章显示与 FIPS-197 一致', () => {
     const html = plain(renderToString(<App />))
     expect(html).toContain('与 FIPS-197 附录 B 一致')
