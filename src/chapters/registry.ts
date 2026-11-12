@@ -74,7 +74,7 @@ export const LEVELS: readonly LevelEntry[] = [
     title: '解密',
     tagline: '逆操作与等价逆密码',
     minutes: 20,
-    ready: false,
+    ready: true,
   },
   {
     id: 'a8',

@@ -8,6 +8,7 @@ import { A3Level } from '../src/ui/A3Level'
 import { A4Level } from '../src/ui/A4Level'
 import { A5Level } from '../src/ui/A5Level'
 import { A6Level } from '../src/ui/A6Level'
+import { A7Level } from '../src/ui/A7Level'
 
 /**
  * 渲染冒烟测试。
@@ -95,6 +96,17 @@ describe('界面渲染', () => {
     expect(html).toContain('轮密钥 0')
     // 十轮的圆点条
     expect(count(html, 'round-dot')).toBe(10)
+  })
+
+  it('A7：先出解密顺序谜题，四个空位 + 四个候选', () => {
+    const html = plain(renderToString(<A7Level onExit={() => {}} />))
+    expect(html).toContain('解密')
+    expect(html).toContain('排出解密顺序')
+    expect(html).toContain('InvMixColumns')
+    expect(count(html, 'order-slot')).toBe(4)
+    expect(count(html, 'order-palette')).toBe(1)
+    // 还没进入逆运算阶段，状态矩阵不该出现
+    expect(html).toContain('0/11')
   })
 })
 
