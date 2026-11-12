@@ -8,6 +8,7 @@ import {
   ctrKeystream,
   distinctBlocks,
   duplicateFlags,
+  encryptCtr,
   expectedValues,
   MODE_TITLE,
   modeCipher,
@@ -15,6 +16,7 @@ import {
   SPOT_BYTES,
   sliceBlock,
   TOTAL_BLOCKS,
+  xorBytes,
 } from '../chapters/a8-modes'
 import { toHex } from '../core/hex'
 import { ASSIST_GUIDED } from '../core/machine'
@@ -273,7 +275,6 @@ function RevealPanel({
   onNext: () => void
 }) {
   const cipher = modeCipher(state, mode)
-  const nextMode = mode === 'ecb' ? 'cbc' : mode === 'ctr' ? null : 'ctr'
 
   return (
     <div className="task-card">
@@ -323,7 +324,7 @@ function RevealPanel({
 
       <div className="op-row">
         <button type="button" className="btn btn-primary" onClick={onNext}>
-          {nextMode ? `下一个：${nextMode.toUpperCase()}` : '进入问题'}
+          看问题
         </button>
       </div>
     </div>
@@ -470,12 +471,58 @@ function ConclusionList({ state }: { state: A8State }) {
   return (
     <div className="conclusions">
       {answered.map((entry) => (
-        <Callout key={entry.question.id} tone="ok" title={`第 ${entry.index + 1} 问的结论`}>
-          {entry.question.explain}
-        </Callout>
+        <div key={entry.question.id} className="conclusion-item">
+          <Callout tone="ok" title={`第 ${entry.index + 1} 问的结论`}>
+            {entry.question.explain}
+          </Callout>
+          <QuestionDemo state={state} index={entry.index} />
+        </div>
       ))}
     </div>
   )
+}
+
+/** 答完题之后立刻给证据，而不是只给一句话 */
+function QuestionDemo({ state, index }: { state: A8State; index: number }) {
+  if (index === 2) {
+    const flipped = [...state.image]
+    flipped[0] = (flipped[0] as number) ^ 0x01
+    const before = encryptCtr(state.image, state.key, state.nonce)
+    const after = encryptCtr(flipped, state.key, state.nonce)
+    let changed = 0
+    for (let block = 0; block < TOTAL_BLOCKS; block++) {
+      if (sliceBlock(before, block).join(',') !== sliceBlock(after, block).join(',')) changed++
+    }
+    return (
+      <div className="mode-result">
+        <ImageGrid bytes={before} caption="CTR 密文" />
+        <ImageGrid bytes={after} caption="翻转明文第 1 个比特后" />
+        <span className="badge">
+          变化的密文块：{changed} / {TOTAL_BLOCKS}
+        </span>
+      </div>
+    )
+  }
+
+  if (index === 3) {
+    const other = [...state.image.slice(16), ...state.image.slice(0, 16)]
+    const first = encryptCtr(state.image, state.key, state.nonce)
+    const second = encryptCtr(other, state.key, state.nonce)
+    const cipherXor = xorBytes(first, second)
+    const plainXor = xorBytes(state.image, other)
+    const equal = cipherXor.join(',') === plainXor.join(',')
+    return (
+      <div className="mode-result">
+        <ImageGrid bytes={cipherXor} caption="C1 ⊕ C2" />
+        <ImageGrid bytes={plainXor} caption="P1 ⊕ P2" />
+        <span className={equal ? 'badge badge-ok' : 'badge'}>
+          {equal ? '✓ 逐字节相同' : '不同'}
+        </span>
+      </div>
+    )
+  }
+
+  return null
 }
 
 function doneBlocks(state: A8State, mode: A8Mode): number[] {

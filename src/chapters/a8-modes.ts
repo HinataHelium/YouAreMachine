@@ -66,29 +66,46 @@ export interface A8Question {
 export const QUESTIONS: readonly A8Question[] = [
   {
     id: 'ecb',
-    question: '三种模式都做完了。哪一种模式下，两个完全相同的明文块会产生完全相同的密文块？',
-    options: ['ECB', 'CBC', 'CTR'],
+    question: '这张图用 ECB 加密后，还能从密文看出圆在哪儿吗？',
+    options: ['能 —— 结构会原样泄漏', '不能 —— 密文是噪声'],
     answer: 0,
     explain:
-      '只有 ECB。它外面什么都不做，相同的输入必然得到相同的输出，于是图里的重复结构原样印到密文上。CBC 靠"入口异或上一块密文"、CTR 靠"出口异或不同计数器的密钥流"，都把重复打散了。',
+      '相同的明文块一定得到相同的密文块。图里大片纯色背景、加上上下对称的圆，本来就有很多重复块；ECB 把它们一一原样映射过去，等于把图的形状印在密文上。',
+  },
+  {
+    id: 'cbc',
+    question: '同样的图，换成 CBC，还能看出圆的位置吗？',
+    options: ['能', '不能'],
+    answer: 1,
+    explain:
+      'CBC 先把明文块和上一块的密文异或，再送进 AES。于是相同的明文块在不同的位置得到不同的输入，重复结构被彻底打散。代价是三件事：必须串行、需要 IV、需要填充。',
+  },
+  {
+    id: 'ctr',
+    question: 'CTR 下，只改动明文第 0 块的一个比特，会有多少个密文块发生变化？',
+    options: ['1 块', '全部 16 块', '0 块'],
+    answer: 0,
+    explain:
+      'CTR 的密文 = 明文 ⊕ 密钥流，逐位异或。改明文的一个比特只改对应密文的一个比特，其余 15 块纹丝不动。好处是可并行、可随机访问、无需填充；坏处是它没有扩散，而且一旦 nonce 重用就全完了 —— 下一问。',
   },
   {
     id: 'nonce',
-    question: 'CTR 里如果有人用同一个 nonce 加密了两条不同的消息，把两个密文异或，会得到什么？',
+    question: '用同一个 nonce 加密两条不同的消息，把两个密文异或，会得到什么？',
     options: ['一团随机噪声', '两条明文的异或', '全零'],
     answer: 1,
     explain:
-      'C1 = P1 ⊕ KS，C2 = P2 ⊕ KS，所以 C1 ⊕ C2 = P1 ⊕ P2 —— 密钥流被整个消掉。这不是"削弱"，是直接把明文之间的关系交出去。所有流密码的 nonce 都绝对不能重复。',
+      'C1 = P1 ⊕ KS，C2 = P2 ⊕ KS，所以 C1 ⊕ C2 = P1 ⊕ P2 —— 密钥流被整个消掉。这不是"削弱"，是直接给出明文之间的关系。CTR（以及所有流密码）的 nonce 绝对不能重复。',
   },
 ]
 
 export function buildSchedule(): A8Step[] {
   const steps: A8Step[] = []
-  for (const mode of MODES) {
+  MODES.forEach((mode, index) => {
     for (const block of MANUAL_BLOCKS) steps.push({ kind: 'block', mode, block })
     steps.push({ kind: 'reveal', mode })
-  }
-  for (let index = 0; index < QUESTIONS.length; index++) steps.push({ kind: 'question', index })
+    steps.push({ kind: 'question', index })
+  })
+  steps.push({ kind: 'question', index: QUESTIONS.length - 1 })
   return steps
 }
 

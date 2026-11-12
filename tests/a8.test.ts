@@ -100,15 +100,16 @@ describe('A8 · 分组模式', () => {
     expect(sliceBlock(cipher, 0).slice(0, 4)).toEqual(manual)
   })
 
-  it('行程表 14 步：三模式各 3 块 + 1 次补齐，再加两问', () => {
-    expect(A8_SCHEDULE).toHaveLength(3 * (MANUAL_BLOCKS.length + 1) + QUESTIONS.length)
+  it('行程表 16 步：每模式 3 块 + 补齐 + 一问，最后再补一问', () => {
+    expect(A8_SCHEDULE).toHaveLength(3 * (MANUAL_BLOCKS.length + 2) + 1)
+    expect(QUESTIONS).toHaveLength(4)
     expect(A8_SCHEDULE.at(-1)?.kind).toBe('question')
   })
 
-  it('自动通关，14 步', () => {
+  it('自动通关，16 步', () => {
     const run = runToEnd(a8Modes, init())
     expect(run.ok).toBe(true)
-    expect(run.ops).toHaveLength(14)
+    expect(run.ops).toHaveLength(16)
   })
 
   it('接错了被拒绝，进度不前进', () => {
@@ -139,7 +140,8 @@ describe('A8 · 分组模式', () => {
 
   it('问答答错被拒绝', () => {
     let state = init()
-    while (state.index < A8_SCHEDULE.length - QUESTIONS.length) {
+    for (let guard = 0; guard < 32; guard++) {
+      if (A8_SCHEDULE[state.index]?.kind === 'question') break
       const next = a8Modes.expected(state)
       if (!next) break
       const result = a8Modes.step(state, next)

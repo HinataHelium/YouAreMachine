@@ -116,7 +116,7 @@ describe('界面渲染', () => {
     expect(html).toContain('ECB · 每块各干各的')
     expect(html).toContain('第 0 块')
     expect(html).toContain('原样送进 AES')
-    expect(html).toContain('0/14')
+    expect(html).toContain('0/16')
     // 图从一开始就在：16×16 = 256 个像素，且当前块高亮
     expect(count(html, 'img-pixel')).toBe(256)
     expect(count(html, 'is-current')).toBeGreaterThanOrEqual(16)
