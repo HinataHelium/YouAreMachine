@@ -1656,3 +1656,107 @@ body {
 .round-key-row.is-key .rk-word {
   color: var(--amber);
 }
+
+/* ---------- 十轮 ---------- */
+
+.round-strip {
+  display: flex;
+  gap: 4px;
+  flex-wrap: wrap;
+}
+
+.round-dot {
+  min-width: 28px;
+  text-align: center;
+  font-size: 10.5px;
+  padding: 2px 0;
+  color: var(--line);
+  border: 1px solid var(--line-soft);
+  background: rgba(4, 18, 26, 0.7);
+}
+
+.round-dot.is-done {
+  color: #04121a;
+  background: var(--cyan);
+  border-color: var(--cyan);
+}
+
+.round-dot.is-current {
+  color: #04121a;
+  background: var(--amber);
+  border-color: var(--amber);
+}
+
+.spot-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(150px, 1fr));
+  gap: 8px;
+}
+
+.spot-item {
+  border: 1px solid var(--line-soft);
+  background: rgba(4, 18, 26, 0.7);
+  padding: 8px 10px;
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+}
+
+.spot-label {
+  font-size: 9.5px;
+  letter-spacing: 0.12em;
+  color: var(--ink-dim);
+}
+
+.spot-formula {
+  font-size: 11px;
+  color: var(--ink-dim);
+  line-height: 1.6;
+}
+
+.spot-formula b {
+  color: var(--cyan);
+  font-weight: 400;
+}
+
+.spot-mix {
+  letter-spacing: 0.02em;
+}
+
+.spot-note {
+  display: block;
+  font-size: 9.5px;
+  color: var(--line);
+  margin-top: 2px;
+}
+
+.round-key-row > .rk-word:only-of-type {
+  grid-column: 2 / -1;
+  font-size: 13px;
+  letter-spacing: 0.06em;
+}
+.phase-chips {
+  display: flex;
+  gap: 6px;
+  flex-wrap: wrap;
+}
+
+.phase-chip {
+  font-size: 10.5px;
+  letter-spacing: 0.06em;
+  padding: 2px 10px;
+  border: 1px solid var(--line-soft);
+  color: var(--ink-dim);
+  border-radius: 999px;
+}
+
+.phase-chip.is-active {
+  border-color: var(--cyan);
+  color: var(--cyan);
+  background: rgba(79, 227, 208, 0.1);
+}
+
+.phase-chip.is-skipped {
+  text-decoration: line-through;
+  opacity: 0.45;
+}

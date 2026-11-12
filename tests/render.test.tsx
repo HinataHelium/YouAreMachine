@@ -7,6 +7,7 @@ import { A2Level } from '../src/ui/A2Level'
 import { A3Level } from '../src/ui/A3Level'
 import { A4Level } from '../src/ui/A4Level'
 import { A5Level } from '../src/ui/A5Level'
+import { A6Level } from '../src/ui/A6Level'
 
 /**
  * 渲染冒烟测试。
@@ -84,6 +85,16 @@ describe('界面渲染', () => {
     expect(html).toContain('0/10')
     expect(countMatches(html, /class="sbox-cell/g)).toBe(256)
     expect(html).toContain('prompt-value')
+  })
+
+  it('A6：十轮从初始轮密钥加开始，共 41 步', () => {
+    const html = plain(renderToString(<A6Level onExit={() => {}} />))
+    expect(html).toContain('十轮')
+    expect(html).toContain('AddRoundKey')
+    expect(html).toContain('0/41')
+    expect(html).toContain('轮密钥 0')
+    // 十轮的圆点条
+    expect(count(html, 'round-dot')).toBe(10)
   })
 })
 

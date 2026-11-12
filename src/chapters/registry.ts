@@ -66,7 +66,7 @@ export const LEVELS: readonly LevelEntry[] = [
     title: '十轮',
     tagline: '完整加密，末轮没有列混合',
     minutes: 25,
-    ready: false,
+    ready: true,
   },
   {
     id: 'a7',
