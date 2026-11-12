@@ -1832,7 +1832,7 @@ body {
 
 .img-grid {
   display: grid;
-  grid-template-columns: 10px repeat(16, 11px);
+  grid-template-columns: 10px repeat(16, 14px);
   gap: 0;
   padding: 4px;
   background: #04121a;
@@ -1841,9 +1841,14 @@ body {
 }
 
 .img-pixel {
-  width: 11px;
-  height: 11px;
+  width: 14px;
+  height: 14px;
   display: block;
+}
+
+.mode-note {
+  max-width: 260px;
+  align-self: center;
 }
 
 .img-mark {

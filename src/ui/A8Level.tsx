@@ -75,6 +75,8 @@ export function A8Level({ onExit }: { onExit: () => void }) {
             <p>{experiment.question}</p>
           </div>
 
+          {!state.answered ? <ExperimentSetup state={state} id={experiment.id} /> : null}
+
           {!state.answered ? (
             <div className="op-row">
               {experiment.options.map((option, index) => (
@@ -122,6 +124,31 @@ export function A8Level({ onExit }: { onExit: () => void }) {
         />
       ) : null}
     </section>
+  )
+}
+
+/** 答题之前先看图 —— 题目问的就是「这张图」 */
+function ExperimentSetup({ state, id }: { state: A8State; id: string }) {
+  if (id === 'nonce') {
+    return (
+      <div className="mode-result">
+        <ImageGrid bytes={state.image} caption="消息 A" />
+        <ImageGrid bytes={state.imageShifted} caption="消息 B" />
+        <p className="hint mode-note">
+          两条不同的消息，用同一个 nonce 加密。先想清楚：两个密文异或之后，密钥流还在不在？
+        </p>
+      </div>
+    )
+  }
+
+  return (
+    <div className="mode-result">
+      <ImageGrid bytes={state.image} caption="明文（这就是「这张图」）" />
+      <p className="hint mode-note">
+        16 × 16 的图，每像素 1 字节。AES 一次吃 16 字节，正好是<strong>一整行</strong> ——
+        所以一个块就是一条横条。图里大片纯色背景加上下对称的圆，本来就有很多重复的块。
+      </p>
+    </div>
   )
 }
 
@@ -194,7 +221,7 @@ function ExperimentResult({ state, id }: { state: A8State; id: string }) {
   )
 }
 
-function ImageGrid({
+export function ImageGrid({
   bytes,
   caption,
   flags,

@@ -110,12 +110,16 @@ describe('界面渲染', () => {
     expect(html).toContain('0/11')
   })
 
-  it('A8：四个实验，第一个是 ECB 预测题，并带模式对照表', () => {
+  it('A8：答题前就能看见明文图，四个实验，并带模式对照表', () => {
     const html = plain(renderToString(<A8Level onExit={() => {}} />))
     expect(html).toContain('分组模式')
     expect(html).toContain('ECB · 每块各干各的')
     expect(html).toContain('结构会原样泄漏')
     expect(html).toContain('0/4')
+    // 图必须在提问之前就渲染出来：16×16 = 256 个像素
+    expect(count(html, 'img-pixel')).toBe(256)
+    expect(html).toContain('rgb(214, 214, 214)')
+    expect(html).toContain('rgb(34, 34, 34)')
     expect(html).toContain('三种模式对照')
     expect(count(html, 'mode-table')).toBe(1)
   })
