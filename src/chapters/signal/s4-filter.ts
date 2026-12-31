@@ -11,8 +11,15 @@
 import type { AssistConfig, Machine } from '../../core/machine'
 import { Rng } from '../../core/prng'
 import { firOutput, frequencyResponse, iirOutput } from '../../domains/dsp'
-import type { Reversible, RuleRow, SignalMeta, SignalState, SignalView } from './common'
-import { fail, num, ok, referenceOf } from './common'
+import type {
+  LossEntry,
+  ReverseProbe,
+  RuleRow,
+  SignalMeta,
+  SignalState,
+  SignalView,
+} from './common'
+import { classifyResidual, fail, num, ok, probeLoss, referenceOf, residualText } from './common'
 
 export type S4TapId = 'x0' | 'x1' | 'x2' | 'y1'
 
@@ -25,7 +32,7 @@ export interface S4State extends SignalState {
   readonly firOutputs: readonly number[]
   readonly iirOutputs: readonly number[]
   readonly feedbackSource: 'prev' | 'current' | null
-  readonly revAnswer: Reversible | null
+  readonly revProbe: ReverseProbe | null
 }
 
 export type S4Op =
@@ -33,12 +40,58 @@ export type S4Op =
   | { readonly kind: 'commit'; readonly value: number }
   | { readonly kind: 'setFeedbackSource'; readonly source: 'prev' | 'current' }
   | { readonly kind: 'setB1'; readonly value: number }
-  | { readonly kind: 'reversibility'; readonly value: Reversible }
+  | { readonly kind: 'reverse' }
 
 export const S4_FIR_TAPS: readonly S4TapId[] = ['x0', 'x1', 'x2']
 export const S4_IIR_TAPS: readonly S4TapId[] = ['x0', 'y1']
 export const S4_FIR_OUTPUTS = 6
 export const S4_IIR_OUTPUTS = 5
+
+/**
+ * 逆回放实验，两件事一起量：
+ *
+ *   1. 递推反解：x̂ = y / b（b[0] = 1，除得动）。FIR 的 6 个输出能原样反解回阶跃
+ *      —— 有限长、零初值的这一段，形式上确实可逆。
+ *   2. 逐点扫频响：把 ω 从 0 扫到 π，找 |B(ω)| 的最小值。只要某个频率上增益是 0，
+ *      那个频率的稳态成分在输出里就不留任何痕迹：加进去多少都测不出来。
+ *
+ * 判决看最小值：|B| 扫到 0 就是不可逆（那部分信息被乘成了零），否则才轮到残差说话。
+ */
+export function s4Probe(state: S4State): ReverseProbe {
+  const b = state.b
+  const y = state.firOutputs
+  const level = (y[0] ?? 0) / (b[0] as number)
+  const recon: number[] = []
+  for (let n = 0; n < y.length; n++) {
+    let acc = y[n] ?? 0
+    for (let k = 1; k < b.length; k++) {
+      acc -= (b[k] as number) * (recon[n - k] ?? 0)
+    }
+    recon.push(acc / (b[0] as number))
+  }
+  let maxError = 0
+  for (const value of recon) maxError = Math.max(maxError, Math.abs(value - level))
+
+  let minGain = Number.POSITIVE_INFINITY
+  let minAt = 0
+  const steps = 128
+  for (let i = 0; i <= steps; i++) {
+    const omega = (Math.PI * i) / steps
+    const gain = frequencyResponse(b, [], omega).magnitude
+    if (gain < minGain) {
+      minGain = gain
+      minAt = omega
+    }
+  }
+
+  const relative = maxError / Math.max(Math.abs(level), 1e-9)
+  return {
+    sent: `FIR 输出 [${y.map((value) => num(value, 2)).join(', ')}] 与 b = [${b.map((value) => num(value, 2)).join(', ')}]`,
+    back: '递推反解 x̂ = y / b，再把 |B(ω)| 从 ω = 0 扫到 π',
+    residual: `反解回阶跃的偏差 ${residualText(maxError)}；ω = ${num(minAt, 2)} rad 处 |B| = ${residualText(minGain)}`,
+    verdict: minGain <= 1e-9 ? 'no' : classifyResidual(relative, 0.1),
+  }
+}
 
 function makeState(seed: string): S4State {
   const rng = new Rng(`s4:${seed}`)
@@ -56,7 +109,7 @@ function makeState(seed: string): S4State {
     firOutputs: [],
     iirOutputs: [],
     feedbackSource: null,
-    revAnswer: null,
+    revProbe: null,
   }
 }
 
@@ -151,7 +204,7 @@ export const s4Filter: Machine<S4State, S4Op, void> = {
         : [{ kind: 'tap' }, { kind: 'commit' }]
     }
     if (state.phase === 2) return [{ kind: 'setB1' }]
-    return [{ kind: 'reversibility' }]
+    return [{ kind: 'reverse' }]
   },
 
   expected(state) {
@@ -165,7 +218,7 @@ export const s4Filter: Machine<S4State, S4Op, void> = {
       return { kind: 'commit', value: s4ExpectedOutput(state) }
     }
     if (state.phase === 2) return { kind: 'setB1', value: 2 }
-    return { kind: 'reversibility', value: 'no' }
+    return { kind: 'reverse' }
   },
 
   step(state, op) {
@@ -231,20 +284,8 @@ export const s4Filter: Machine<S4State, S4Op, void> = {
       return fail(state, '现在做乘加')
     }
 
-    if (op.kind !== 'reversibility') return fail(state, '回答可逆性问题')
-    if (op.value === 'yes') {
-      return fail(
-        state,
-        '不能。b = [1, 2, 1] 在 ω = π 处增益正好是 1 − 2 + 1 = 0：Nyquist 那个频率被彻底抹掉，输出里没有任何关于它的信息。',
-      )
-    }
-    if (op.value === 'partial') {
-      return fail(
-        state,
-        '不是"部分"：被零点滤掉的频率是永久消失，不是被削弱；你无法从输出里把它找回来。',
-      )
-    }
-    return ok({ ...state, revAnswer: op.value, finished: true })
+    if (op.kind !== 'reverse') return fail(state, '这一段只做一件事：跑逆回放')
+    return ok({ ...state, revProbe: s4Probe(state), finished: true })
   },
 
   status(state) {
@@ -265,7 +306,7 @@ export function describeS4(state: S4State): SignalView {
     { title: 'FIR', detail: '无反馈：只有输入延迟线' },
     { title: 'IIR', detail: '加反馈：输出也变成状态' },
     { title: '调系数', detail: 'b1 决定 fs/4 的增益' },
-    { title: '可逆性', detail: '被零点滤掉的频率回得来吗' },
+    { title: '逆回放', detail: '递推反解 + 扫 |B(ω)|，看有没有零点' },
   ]
   const dc = frequencyResponse(state.b, state.fb === 0 ? [] : [state.fb], 0).magnitude
   const mid = frequencyResponse(state.b, state.fb === 0 ? [] : [state.fb], Math.PI / 2).magnitude
@@ -280,7 +321,7 @@ export function describeS4(state: S4State): SignalView {
           ? state.b[1] === 2
             ? 1
             : 0.3
-          : state.revAnswer
+          : state.revProbe
             ? 1
             : 0
 
@@ -333,13 +374,13 @@ export function describeS4(state: S4State): SignalView {
   } else {
     rule.push(
       { label: '当前状态', value: 'FIR 与 IIR 都跑过；b = [1, 2, 1] 的零点在 Nyquist' },
-      { label: '本步输入', value: '判断：滤波之后能还原原信号吗' },
-      { label: '输出', value: '一个可逆性结论' },
-      { label: '状态怎么变', value: '结论写进信息账本' },
+      { label: '本步输入', value: '按下逆回放：递推反解，再扫一遍频响' },
+      { label: '输出', value: '反解残差与 |B(ω)| 的最小值' },
+      { label: '状态怎么变', value: '残差写进信息账本' },
     )
   }
 
-  const losses = [
+  const losses: LossEntry[] = [
     {
       domain: '状态',
       detail:
@@ -362,6 +403,7 @@ export function describeS4(state: S4State): SignalView {
       tone: 'partial' as const,
     },
   ]
+  if (state.revProbe) losses.push(probeLoss(state.revProbe))
 
   return {
     phase: state.phase,
@@ -371,12 +413,10 @@ export function describeS4(state: S4State): SignalView {
     progress: { done: Math.round((state.phase + sub) * 100) / 100, total: 4 },
     completed: state.finished,
     revReady: state.phase === 3,
-    revQuestion: '滤波之后，能从输出还原原信号吗？',
-    revAnswer: state.revAnswer,
-    revExplain:
-      state.revAnswer === 'no'
-        ? `不能。b = [1, 2, 1] 在 ω = π 处增益为 ${num(frequencyResponse([1, 2, 1], [], Math.PI).magnitude, 3)}；被乘成 0 的频率在输出里没有任何痕迹。这和第 3 关"卷积可逆"的差别就在这里：h 有没有零点。`
-        : '',
+    revProbe: state.revProbe,
+    revExplain: state.revProbe
+      ? `两个数一起看：6 个输出的递推反解能把阶跃原样拿回来（形式上 1/h 除得动），但 |B(ω)| 在 ω = π 处是 ${num(frequencyResponse([1, 2, 1], [], Math.PI).magnitude, 3)} —— 那个频率的稳态成分被乘成 0，输出里不留任何痕迹。第 3 关的反卷积能成，是因为 h 没有零点；这里的零点一出现，可逆性就没了。`
+      : '机器会把 6 个 FIR 输出按 x̂ = y / b 递推反解回输入，再把 |B(ω)| 从 0 扫到 π 找最小值。',
   }
 }
 

@@ -5,7 +5,7 @@ import { ASSIST_GUIDED, runToEnd } from '../src/core/machine'
 const SEED = 's7-test'
 
 describe('S7 · 调制与解调', () => {
-  it('自动通关：AM 载波与调制度、包络检波、FM 鉴频、可逆性', () => {
+  it('自动通关：AM 载波与调制度、包络检波、FM 鉴频、逆回放实验', () => {
     const run = runToEnd(s7Modulation, s7Modulation.init(SEED, ASSIST_GUIDED))
     expect(run.ok).toBe(true)
     const end = run.states[run.states.length - 1]
@@ -14,7 +14,8 @@ describe('S7 · 调制与解调', () => {
     expect(end?.kind).toBe('fm')
     expect(end?.beta).toBe(2)
     expect(end?.detector).toBe('discriminator')
-    expect(end?.revAnswer).toBe('yes')
+    expect(end?.revProbe?.verdict).toBe('yes')
+    expect(end?.revProbe?.residual).toContain('重建消息最大偏差')
     expect(end?.finished).toBe(true)
   })
 

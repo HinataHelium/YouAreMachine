@@ -14,7 +14,7 @@ import { cepstrumPeak, quantizeCode } from '../src/domains/dsp'
 const SEED = 's8-test'
 
 describe('S8 · 综合信号链', () => {
-  it('自动通关：采样、量化、滤波、FFT、幅度、log、倒谱、找峰、f0、可逆性', () => {
+  it('自动通关：采样、量化、滤波、FFT、幅度、log、倒谱、找峰、f0、逆回放实验', () => {
     const run = runToEnd(s8Chain, s8Chain.init(SEED, ASSIST_GUIDED))
     expect(run.ok).toBe(true)
     const end = run.states[run.states.length - 1]
@@ -23,7 +23,8 @@ describe('S8 · 综合信号链', () => {
     expect(end?.cutoff).toBe(S8_CUTOFF)
     expect(end?.peak).toBe(S8_F0)
     expect(end?.f0).toBe(S8_F0)
-    expect(end?.revAnswer).toBe('partial')
+    expect(end?.revProbe?.verdict).toBe('partial')
+    expect(end?.revProbe?.residual).toContain('f0 残差')
     expect(end?.finished).toBe(true)
   })
 

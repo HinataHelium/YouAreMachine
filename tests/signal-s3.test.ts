@@ -11,14 +11,15 @@ import { convolve, correlate } from '../src/domains/dsp'
 const SEED = 's3-test'
 
 describe('S3 · 卷积与相关', () => {
-  it('自动通关：卷积全输出 + 相关全输出 + 可逆性', () => {
+  it('自动通关：卷积全输出 + 相关全输出 + 逆回放实验', () => {
     const run = runToEnd(s3Convolution, s3Convolution.init(SEED, ASSIST_GUIDED))
     expect(run.ok).toBe(true)
     const end = run.states[run.states.length - 1]
     if (!end) throw new Error('no end')
     expect(end.convOutputs).toEqual(convolve(end.x, end.h))
     expect(end.corrOutputs).toEqual(correlate(end.x, end.h))
-    expect(end.revAnswer).toBe('yes')
+    expect(end.revProbe?.verdict).toBe('yes')
+    expect(end.revProbe?.residual).toContain('重建输入')
     expect(end.finished).toBe(true)
   })
 

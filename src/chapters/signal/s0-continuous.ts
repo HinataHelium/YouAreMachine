@@ -9,8 +9,24 @@
 import type { AssistConfig, Machine } from '../../core/machine'
 import { Rng } from '../../core/prng'
 import { harmonicSum, sineAt, snap } from '../../domains/dsp'
-import type { Reversible, RuleRow, SignalMeta, SignalState, SignalView } from './common'
-import { fail, formatDegrees, num, ok, referenceOf } from './common'
+import type {
+  LossEntry,
+  ReverseProbe,
+  RuleRow,
+  SignalMeta,
+  SignalState,
+  SignalView,
+} from './common'
+import {
+  classifyResidual,
+  fail,
+  formatDegrees,
+  num,
+  ok,
+  probeLoss,
+  referenceOf,
+  residualText,
+} from './common'
 
 export interface S0Point {
   readonly t: number
@@ -30,7 +46,9 @@ export interface S0State extends SignalState {
   readonly paramTask: number
   /** 已加入的奇次谐波 */
   readonly harmonics: readonly number[]
-  readonly revAnswer: Reversible | null
+  /** 描这 10 个点时用的曲线参数（后面改参数不影响这份记录） */
+  readonly sampledFrom: { readonly f: number; readonly phi: number } | null
+  readonly revProbe: ReverseProbe | null
 }
 
 export type S0Op =
@@ -39,7 +57,7 @@ export type S0Op =
   | { readonly kind: 'setFreq'; readonly value: number }
   | { readonly kind: 'setPhase'; readonly value: number }
   | { readonly kind: 'harmonic'; readonly k: number }
-  | { readonly kind: 'reversibility'; readonly value: Reversible }
+  | { readonly kind: 'reverse' }
 
 export const S0_TARGET_POINTS = 10
 export const S0_T_AXIS = Array.from({ length: 21 }, (_, index) => Number((index * 0.05).toFixed(2)))
@@ -78,14 +96,70 @@ function makeState(seed: string): S0State {
     points: [],
     paramTask: 0,
     harmonics: [],
-    revAnswer: null,
+    sampledFrom: null,
+    revProbe: null,
   }
 }
 
 function completePoint(state: S0State, t: number, value: number): S0State {
   const points = [...state.points, { t, value }]
   const nextPhase = points.length >= S0_TARGET_POINTS ? 1 : 0
-  return { ...state, points, pickedT: null, phase: nextPhase }
+  return {
+    ...state,
+    points,
+    pickedT: null,
+    phase: nextPhase,
+    sampledFrom: nextPhase === 1 ? { f: state.f, phi: state.phi } : state.sampledFrom,
+  }
+}
+
+/**
+ * 逆回放实验：把这 10 个点用线性插值送回连续时间，再和描点时的曲线逐点比。
+ *
+ * 插值规则是机器能执行的最朴素的一条：两点之间走直线。如果原始信号真的被这
+ * 10 个点"记住"了，插值曲线就该贴在原曲线上；贴不上，说明点与点之间根本没有
+ * 数据 —— 差多少，由残差说了算。
+ */
+export function s0Probe(state: S0State): ReverseProbe {
+  const from = state.sampledFrom ?? { f: state.f, phi: state.phi }
+  const truth = (t: number) => sineAt(t, from.f, (from.phi * Math.PI) / 180, state.a)
+  const points = [...state.points].sort((left, right) => left.t - right.t)
+  const first = points[0]
+  const last = points[points.length - 1]
+  const lo = first ? first.t : 0
+  const hi = last ? last.t : 0
+
+  const rebuild = (t: number): number => {
+    if (!first || !last) return 0
+    if (t <= lo) return first.value
+    if (t >= hi) return last.value
+    for (let i = 1; i < points.length; i++) {
+      const left = points[i - 1] as S0Point
+      const right = points[i] as S0Point
+      if (t <= right.t + 1e-12) {
+        const span = right.t - left.t
+        const k = span === 0 ? 0 : (t - left.t) / span
+        return left.value + (right.value - left.value) * k
+      }
+    }
+    return last.value
+  }
+
+  let maxError = 0
+  const step = 0.05
+  for (let i = 0; lo + i * step <= hi + 1e-9; i++) {
+    const t = Number((lo + i * step).toFixed(2))
+    if (t < lo - 1e-9 || t > hi + 1e-9) continue
+    maxError = Math.max(maxError, Math.abs(rebuild(t) - truth(t)))
+  }
+
+  const relative = state.a === 0 ? 0 : maxError / state.a
+  return {
+    sent: `${points.length} 个点（间隔 0.1 s，覆盖 ${num(lo)}–${num(hi)} s）`,
+    back: `线性插值到 0.05 s 网格，与 f = ${from.f} Hz、φ = ${from.phi}° 的原曲线逐点比`,
+    residual: `最大偏差 ${residualText(maxError)}（A 的 ${num(relative * 100, 0)}%）`,
+    verdict: classifyResidual(relative, 0.1),
+  }
 }
 
 function placeError(state: S0State, t: number, value: number): string | null {
@@ -116,7 +190,7 @@ export const s0Continuous: Machine<S0State, S0Op, void> = {
       return state.paramTask === 0 ? [{ kind: 'setFreq' }] : [{ kind: 'setPhase' }]
     }
     if (state.phase === 2) return [{ kind: 'harmonic' }]
-    return [{ kind: 'reversibility' }]
+    return [{ kind: 'reverse' }]
   },
 
   expected(state) {
@@ -135,7 +209,7 @@ export const s0Continuous: Machine<S0State, S0Op, void> = {
       const next = ODD_HARMONICS.find((k) => !state.harmonics.includes(k))
       return next === undefined ? null : { kind: 'harmonic', k: next }
     }
-    return { kind: 'reversibility', value: 'no' }
+    return { kind: 'reverse' }
   },
 
   step(state, op) {
@@ -218,20 +292,8 @@ export const s0Continuous: Machine<S0State, S0Op, void> = {
       return ok({ ...state, harmonics, phase: harmonics.length >= 4 ? 3 : 2 })
     }
 
-    if (op.kind !== 'reversibility') return fail(state, '回答可逆性问题')
-    if (op.value === 'yes') {
-      return fail(
-        state,
-        '这 10 个点之间发生了什么，你并不知道。连续信号在两个点之间可以有任意形状；只有先假设它带限、并且采样足够密，才谈得上重建。',
-      )
-    }
-    if (op.value === 'partial') {
-      return fail(
-        state,
-        '不是"部分能"，是根本不够：10 个点连两个周期的细节都没盖住，更别说点与点之间的值。',
-      )
-    }
-    return ok({ ...state, revAnswer: op.value, finished: true })
+    if (op.kind !== 'reverse') return fail(state, '这一段只做一件事：跑逆回放')
+    return ok({ ...state, revProbe: s0Probe(state), finished: true })
   },
 
   status(state) {
@@ -252,7 +314,7 @@ export function describeS0(state: S0State): SignalView {
     { title: '描点', detail: '选时刻、算幅度，放 10 个点' },
     { title: '改参数', detail: '把周期减半，再平移四分之一周期' },
     { title: '谐波', detail: '只加奇次项，逼近方波' },
-    { title: '可逆性', detail: '这些点能重建原信号吗' },
+    { title: '逆回放', detail: '把 10 个点插回连续时间，量残差' },
   ]
   const sub =
     state.phase === 0
@@ -261,7 +323,7 @@ export function describeS0(state: S0State): SignalView {
         ? state.paramTask / 2
         : state.phase === 2
           ? state.harmonics.length / 4
-          : state.revAnswer
+          : state.revProbe
             ? 1
             : 0
   const progress = { done: Math.round((state.phase + sub) * 100) / 100, total: 4 }
@@ -314,13 +376,13 @@ export function describeS0(state: S0State): SignalView {
   } else {
     rule.push(
       { label: '当前状态', value: '连续信号已经取成 10 个点，又用 4 项谐波近似了方波' },
-      { label: '本步输入', value: '判断：这些表示能重建原信号吗' },
-      { label: '输出', value: '一个可逆性结论' },
-      { label: '状态怎么变', value: '结论会写进这一关的信息账本' },
+      { label: '本步输入', value: '按下逆回放：把这 10 个点插回连续时间' },
+      { label: '输出', value: '插值曲线与原曲线的逐点残差' },
+      { label: '状态怎么变', value: '残差写进信息账本，结论由残差算出来，不靠你选' },
     )
   }
 
-  const losses = [
+  const losses: LossEntry[] = [
     {
       domain: '时间',
       detail:
@@ -342,13 +404,7 @@ export function describeS0(state: S0State): SignalView {
       tone: 'lost',
     })
   }
-  if (state.revAnswer) {
-    losses.push({
-      domain: '可逆性',
-      detail: '不能从 10 个点重建连续信号：两点之间的值没有被任何规则约束',
-      tone: 'lost',
-    })
-  }
+  if (state.revProbe) losses.push(probeLoss(state.revProbe))
 
   return {
     phase: state.phase,
@@ -358,12 +414,10 @@ export function describeS0(state: S0State): SignalView {
     progress,
     completed: state.finished,
     revReady: state.phase === 3,
-    revQuestion: '只看这 10 个点，你能重建原来的连续信号吗？',
-    revAnswer: state.revAnswer,
-    revExplain:
-      state.revAnswer === 'no'
-        ? '不能。连续信号在两点之间可以任意弯折；10 个点只是它的 10 个抽样。这正是下一关"采样"要面对的问题：抽多密才够？'
-        : '',
+    revProbe: state.revProbe,
+    revExplain: state.revProbe
+      ? '插值曲线在两点之间偏离原曲线多少，残差就写着多少。连续信号在两点之间可以任意弯折，这 10 个点只是它的 10 次抽样；要把点之间补回来，必须先假设它带限、并且采样足够密 —— 那是下一关的事。'
+      : '机器会把这 10 个点线性插值回连续时间，再和描点时的曲线逐点比对，把最大偏差写成残差。',
   }
 }
 

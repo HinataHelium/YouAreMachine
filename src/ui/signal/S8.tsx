@@ -49,7 +49,7 @@ const STAGES = [
   '倒谱',
   '找峰',
   '输出 f0',
-  '可逆性',
+  '逆回放',
 ] as const
 
 export function S8Level({ onExit }: { onExit: () => void }) {

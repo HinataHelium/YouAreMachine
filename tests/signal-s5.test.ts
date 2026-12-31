@@ -12,12 +12,13 @@ import { dftComplex } from '../src/domains/dsp'
 const SEED = 's5-test'
 
 describe('S5 · DFT 与 FFT', () => {
-  it('自动通关：DFT、蝶形、加窗、可逆性', () => {
+  it('自动通关：DFT、蝶形、加窗、逆回放实验', () => {
     const run = runToEnd(s5Fft, s5Fft.init(SEED, ASSIST_GUIDED))
     expect(run.ok).toBe(true)
     const end = run.states[run.states.length - 1]
     expect(end?.window).toBe('hamming')
-    expect(end?.revAnswer).toBe('partial')
+    expect(end?.revProbe?.verdict).toBe('partial')
+    expect(end?.revProbe?.residual).toContain('回环偏差')
     expect(end?.finished).toBe(true)
   })
 

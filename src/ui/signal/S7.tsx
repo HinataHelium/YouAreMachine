@@ -58,7 +58,7 @@ function S7Stage({ level }: { level: SignalDriver<S7State, S7Op> }) {
               ? 'AM 的包络就是消息：接一个包络检波器'
               : state.phase === 2
                 ? 'FM 把消息写进瞬时频率，包络恒定'
-                : '调制本身是可逆的映射'}
+                : '解调重建消息：和原消息逐点比'}
         </h3>
       </div>
 

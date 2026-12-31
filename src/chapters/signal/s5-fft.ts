@@ -24,15 +24,24 @@ import {
   cx,
   dftComplex,
   fftOpCount,
+  ifft,
   magnitudeSpectrum,
   twoTone,
   WINDOW_NAMES,
   WINDOW_TITLE,
   type WindowName,
   windowMetrics,
+  windowValue,
 } from '../../domains/dsp'
-import type { Reversible, RuleRow, SignalMeta, SignalState, SignalView } from './common'
-import { fail, num, ok, referenceOf } from './common'
+import type {
+  LossEntry,
+  ReverseProbe,
+  RuleRow,
+  SignalMeta,
+  SignalState,
+  SignalView,
+} from './common'
+import { classifyResidual, fail, num, ok, probeLoss, referenceOf, residualText } from './common'
 
 export interface S5State extends SignalState {
   readonly x: readonly number[]
@@ -43,7 +52,7 @@ export interface S5State extends SignalState {
   readonly fftValues: readonly Complex[]
   readonly twiddle: number | null
   readonly window: WindowName
-  readonly revAnswer: Reversible | null
+  readonly revProbe: ReverseProbe | null
 }
 
 export type S5Op =
@@ -58,7 +67,7 @@ export type S5Op =
       readonly diffIm: number
     }
   | { readonly kind: 'setWindow'; readonly name: WindowName }
-  | { readonly kind: 'reversibility'; readonly value: Reversible }
+  | { readonly kind: 'reverse' }
 
 const SIGNAL_CHOICES: readonly (readonly number[])[] = [
   [1, 2, 3, 4],
@@ -88,7 +97,7 @@ function makeState(seed: string): S5State {
     fftValues: x.map((value) => cx(value)),
     twiddle: null,
     window: 'rect',
-    revAnswer: null,
+    revProbe: null,
   }
 }
 
@@ -149,6 +158,45 @@ function complexMatch(value: Complex, re: number, im: number): boolean {
   return Math.abs(value.re - re) < 1e-6 && Math.abs(value.im - im) < 1e-6
 }
 
+/**
+ * 逆回放实验：两段分开量。
+ *
+ *   1. 把 4 点 DFT 的结果做一次 IFFT，看能不能逐项回到原序列 —— 这是变换本身。
+ *   2. 看这次选中的窗：每个样本被乘上 w[n]。要从加窗后的数据里把样本恢复
+ *      出来，就得除以 w[n]；w[n] 越小，这个恢复越是在放大噪声。端点权值
+ *      到底有多小，量出来就是。
+ *
+ * 变换回得来、窗又把边缘乘掉一部分 —— 于是得到的是"部分可逆"，不是拍脑袋。
+ */
+export function s5Probe(state: S5State): ReverseProbe {
+  const truth = s5DftTruth(state)
+  const back = ifft(
+    truth.map((value) => value.re),
+    truth.map((value) => value.im),
+  ).re
+  let roundTrip = 0
+  for (let i = 0; i < state.x.length; i++) {
+    roundTrip = Math.max(roundTrip, Math.abs((back[i] ?? 0) - (state.x[i] as number)))
+  }
+
+  const n = S5_WINDOW_N
+  const weights = Array.from({ length: n }, (_, index) => windowValue(state.window, index, n))
+  const weak = weights.filter((weight) => weight < 0.1).length
+  const minWeight = Math.min(...weights)
+
+  const peak = Math.max(...state.x.map((value) => Math.abs(value)), 1)
+  const relative = roundTrip / peak
+  const transformVerdict = classifyResidual(relative, 0.1)
+  const verdict = transformVerdict === 'yes' ? (weak > 0 ? 'partial' : 'yes') : transformVerdict
+
+  return {
+    sent: `4 点 DFT 结果 + ${n} 点时域样本（${WINDOW_TITLE[state.window]}）`,
+    back: 'IFFT 回时域逐项比，再查每个样本的窗权 w[n]',
+    residual: `回环偏差 ${residualText(roundTrip)}；窗权最小 ${num(minWeight, 3)}（${weak}/${n} 个样本权值 < 0.1）`,
+    verdict,
+  }
+}
+
 function formatComplex(value: Complex): string {
   const re = num(value.re, 2)
   const im = num(value.im, 2)
@@ -173,7 +221,7 @@ export const s5Fft: Machine<S5State, S5Op, void> = {
       return state.twiddle === null ? [{ kind: 'pickTwiddle' }] : [{ kind: 'commitButterfly' }]
     }
     if (state.phase === 2) return [{ kind: 'setWindow' }]
-    return [{ kind: 'reversibility' }]
+    return [{ kind: 'reverse' }]
   },
 
   expected(state) {
@@ -200,7 +248,7 @@ export const s5Fft: Machine<S5State, S5Op, void> = {
       }
     }
     if (state.phase === 2) return { kind: 'setWindow', name: 'hamming' }
-    return { kind: 'reversibility', value: 'partial' }
+    return { kind: 'reverse' }
   },
 
   step(state, op) {
@@ -295,20 +343,8 @@ export const s5Fft: Machine<S5State, S5Op, void> = {
       return ok(report.ok ? { ...next, phase: 3 } : next)
     }
 
-    if (op.kind !== 'reversibility') return fail(state, '回答可逆性问题')
-    if (op.value === 'yes') {
-      return fail(
-        state,
-        'FFT 本身可逆，但你加了一个窗：窗在两端把样本乘成了 0（Hann/Blackman 的端点是 0），那些样本永久丢失，所以整体不是完全可逆的。',
-      )
-    }
-    if (op.value === 'no') {
-      return fail(
-        state,
-        '不是完全不可逆：FFT 有精确的逆变换；丢掉信息的是窗，而且只丢了两端（或窗值很小的位置）。所以是"部分可逆"。',
-      )
-    }
-    return ok({ ...state, revAnswer: op.value, finished: true })
+    if (op.kind !== 'reverse') return fail(state, '这一段只做一件事：跑逆回放')
+    return ok({ ...state, revProbe: s5Probe(state), finished: true })
   },
 
   status(state) {
@@ -329,7 +365,7 @@ export function describeS5(state: S5State): SignalView {
     { title: '4 点 DFT', detail: '四个向量首尾相接，点出每个 X_k 的端点' },
     { title: '蝶形', detail: '位反转 + 两级蝶形，自己做复数乘加' },
     { title: '加窗', detail: '旁瓣与主瓣宽度的取舍' },
-    { title: '可逆性', detail: 'FFT 与窗各丢了什么' },
+    { title: '逆回放', detail: 'IFFT 回时域，再查窗权' },
   ]
   const plan = s5Plan(state)
   const report = s5WindowReport(state.window)
@@ -344,7 +380,7 @@ export function describeS5(state: S5State): SignalView {
           ? report.ok
             ? 1
             : 0.4
-          : state.revAnswer
+          : state.revProbe
             ? 1
             : 0
 
@@ -395,13 +431,13 @@ export function describeS5(state: S5State): SignalView {
         label: '当前状态',
         value: `DFT 与 FFT 的结果逐项相同：${dftTruth.map(formatComplex).join(', ')}`,
       },
-      { label: '本步输入', value: '判断：FFT 与加窗之后，能还原时域吗' },
-      { label: '输出', value: '一个可逆性结论' },
-      { label: '状态怎么变', value: '结论写进信息账本' },
+      { label: '本步输入', value: '按下逆回放：IFFT 回时域，并查每个样本的窗权' },
+      { label: '输出', value: '回环偏差与最小的窗权' },
+      { label: '状态怎么变', value: '残差写进信息账本' },
     )
   }
 
-  const losses = [
+  const losses: LossEntry[] = [
     {
       domain: '时间',
       detail: 'FFT 是可逆的：4 个时域点 ↔ 4 个频域点，信息量不变',
@@ -420,6 +456,7 @@ export function describeS5(state: S5State): SignalView {
       tone: 'partial' as const,
     },
   ]
+  if (state.revProbe) losses.push(probeLoss(state.revProbe))
 
   return {
     phase: state.phase,
@@ -429,12 +466,10 @@ export function describeS5(state: S5State): SignalView {
     progress: { done: Math.round((state.phase + sub) * 100) / 100, total: 4 },
     completed: state.finished,
     revReady: state.phase === 3,
-    revQuestion: 'FFT 再加减窗之后，能还原原来的时域信号吗？',
-    revAnswer: state.revAnswer,
-    revExplain:
-      state.revAnswer === 'partial'
-        ? '部分能。FFT 有精确逆变换；但窗在边缘把样本压到 0（或很小的值），这些位置的信息无法恢复。窗是频域分辨率和时域完整性之间的一次交换。'
-        : '',
+    revProbe: state.revProbe,
+    revExplain: state.revProbe
+      ? `两段残差各说一件事：DFT → IFFT 回来逐项相同，变换本身没有任何损失；但 ${WINDOW_TITLE[state.window]} 把端点样本乘到只有 ${num(windowValue(state.window, 0, S5_WINDOW_N), 2)}，要从加窗后的数据里恢复它们就得除以这么小的数，噪声一起被放大。窗是频域分辨率和时域完整性之间的一次交换 —— 所以是部分可逆。`
+      : '机器会把 DFT 结果做 IFFT 回时域逐项比对，同时把当前窗每个位置的权值列出来，看边缘被压掉了多少。',
   }
 }
 

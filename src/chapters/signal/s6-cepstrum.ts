@@ -15,12 +15,20 @@ import {
   cepstrumPeak,
   convolve,
   fft,
+  ifft,
   logMagnitudeSpectrum,
   magnitudeSpectrum,
   realCepstrum,
 } from '../../domains/dsp'
-import type { Reversible, RuleRow, SignalMeta, SignalState, SignalView } from './common'
-import { fail, num, ok, referenceOf } from './common'
+import type {
+  LossEntry,
+  ReverseProbe,
+  RuleRow,
+  SignalMeta,
+  SignalState,
+  SignalView,
+} from './common'
+import { fail, num, ok, probeLoss, referenceOf, residualText } from './common'
 
 export interface S6State extends SignalState {
   readonly period: number
@@ -28,14 +36,14 @@ export interface S6State extends SignalState {
   readonly chain: readonly string[]
   readonly peakIndex: number | null
   readonly f0: number | null
-  readonly revAnswer: Reversible | null
+  readonly revProbe: ReverseProbe | null
 }
 
 export type S6Op =
   | { readonly kind: 'chainStep'; readonly choice: string }
   | { readonly kind: 'pickPeak'; readonly index: number }
   | { readonly kind: 'submitF0'; readonly value: number }
-  | { readonly kind: 'reversibility'; readonly value: Reversible }
+  | { readonly kind: 'reverse' }
 
 export const S6_FS = 8000
 export const S6_N = 64
@@ -153,6 +161,45 @@ export function s6Data(state: S6State): S6Data {
   }
 }
 
+/**
+ * 逆回放实验：分两层量。
+ *
+ *   结构层：倒谱峰读回去的 quefrency 是不是真周期 —— 这个数直接比。
+ *   波形层：log|FFT| 只剩幅度，逆回时域只能给一份零相位重建；把它和原信号
+ *          逐点比，残差就是被丢掉的相位。
+ *
+ * 结构层精确、波形层对不上 —— "部分可逆"就是这么量出来的。
+ */
+export function s6Probe(state: S6State): ReverseProbe {
+  const data = s6Data(state)
+  const signal = data.signal
+  const n = signal.length
+  const spectrum = fft(
+    signal.map((value) => value),
+    new Array<number>(n).fill(0),
+  )
+  const magnitude = spectrum.re.map((re, index) => Math.hypot(re, spectrum.im[index] as number))
+  const rebuild = ifft(magnitude, new Array<number>(n).fill(0)).re
+
+  let waveError = 0
+  let peak = 0
+  for (let i = 0; i < n; i++) {
+    waveError = Math.max(waveError, Math.abs((rebuild[i] ?? 0) - (signal[i] as number)))
+    peak = Math.max(peak, Math.abs(signal[i] as number))
+  }
+  const relative = peak === 0 ? 0 : waveError / peak
+  const structureOk = data.peak === state.period
+  const waveExact = relative <= 1e-6
+  const verdict = !structureOk ? 'no' : waveExact ? 'yes' : 'partial'
+
+  return {
+    sent: `${n} 点信号（周期 ${state.period}、回声 ${state.echo}）的 log|FFT|`,
+    back: '倒谱峰读回周期；幅度谱零相位 IFFT 回时域',
+    residual: `周期读回 ${data.peak}（真值 ${state.period}）；零相位重建最大偏差 ${residualText(waveError)}（峰值的 ${num(relative * 100, 0)}%）`,
+    verdict,
+  }
+}
+
 function makeState(seed: string): S6State {
   // 周期固定 8：64 点里正好 8 个周期；回声放在 20，
   // 两个峰在倒谱上分开，玩家必须辨认哪一个才是基频。
@@ -167,7 +214,7 @@ function makeState(seed: string): S6State {
     chain: [],
     peakIndex: null,
     f0: null,
-    revAnswer: null,
+    revProbe: null,
   }
 }
 
@@ -183,7 +230,7 @@ export const s6Cepstrum: Machine<S6State, S6Op, void> = {
     if (state.phase === 0) return [{ kind: 'chainStep' }]
     if (state.phase === 1) return [{ kind: 'pickPeak' }]
     if (state.phase === 2) return [{ kind: 'submitF0' }]
-    return [{ kind: 'reversibility' }]
+    return [{ kind: 'reverse' }]
   },
 
   expected(state) {
@@ -194,7 +241,7 @@ export const s6Cepstrum: Machine<S6State, S6Op, void> = {
     }
     if (state.phase === 1) return { kind: 'pickPeak', index: s6Data(state).peak }
     if (state.phase === 2) return { kind: 'submitF0', value: S6_FS / state.period }
-    return { kind: 'reversibility', value: 'partial' }
+    return { kind: 'reverse' }
   },
 
   step(state, op) {
@@ -248,20 +295,8 @@ export const s6Cepstrum: Machine<S6State, S6Op, void> = {
       return ok({ ...state, f0: expected, phase: 3 })
     }
 
-    if (op.kind !== 'reversibility') return fail(state, '回答可逆性问题')
-    if (op.value === 'yes') {
-      return fail(
-        state,
-        '不能。倒谱只用了 |FFT| 的 log，相位被丢掉了；你能看出周期和包络，但重建不出原始波形。',
-      )
-    }
-    if (op.value === 'no') {
-      return fail(
-        state,
-        '不是完全不可逆：周期结构、基频、回声延迟都能从倒谱里读出来，丢的是相位和波形细节。所以是"部分可逆"。',
-      )
-    }
-    return ok({ ...state, revAnswer: op.value, finished: true })
+    if (op.kind !== 'reverse') return fail(state, '这一段只做一件事：跑逆回放')
+    return ok({ ...state, revProbe: s6Probe(state), finished: true })
   },
 
   status(state) {
@@ -282,7 +317,7 @@ export function describeS6(state: S6State): SignalView {
     { title: '搭链', detail: 'FFT → 幅度 → log → IFFT' },
     { title: '找峰', detail: '在倒谱上找周期峰，别把回声当基频' },
     { title: '算基频', detail: 'f0 = fs / 周期' },
-    { title: '可逆性', detail: '倒谱保留了什么、丢了什么' },
+    { title: '逆回放', detail: '周期读回，零相位重建波形量残差' },
   ]
   const stage = S6_STAGES[state.chain.length]
   const chainNames = state.chain.map(
@@ -297,7 +332,7 @@ export function describeS6(state: S6State): SignalView {
         ? 0
         : state.phase === 2
           ? 0.5
-          : state.revAnswer
+          : state.revProbe
             ? 1
             : 0
 
@@ -329,13 +364,13 @@ export function describeS6(state: S6State): SignalView {
   } else {
     rule.push(
       { label: '当前状态', value: `基频 ${state.f0} Hz；链条 FFT → |·| → log → IFFT` },
-      { label: '本步输入', value: '判断：倒谱能重建原信号吗' },
-      { label: '输出', value: '一个可逆性结论' },
-      { label: '状态怎么变', value: '结论写进信息账本' },
+      { label: '本步输入', value: '按下逆回放：读周期、零相位重建波形' },
+      { label: '输出', value: '周期残差与波形残差' },
+      { label: '状态怎么变', value: '残差写进信息账本' },
     )
   }
 
-  const losses = [
+  const losses: LossEntry[] = [
     {
       domain: '相位',
       detail: 'log|FFT| 丢掉了相位；倒谱只能保留周期与包络',
@@ -355,6 +390,7 @@ export function describeS6(state: S6State): SignalView {
       tone: 'partial' as const,
     },
   ]
+  if (state.revProbe) losses.push(probeLoss(state.revProbe))
 
   return {
     phase: state.phase,
@@ -364,12 +400,10 @@ export function describeS6(state: S6State): SignalView {
     progress: { done: Math.round((state.phase + sub) * 100) / 100, total: 4 },
     completed: state.finished,
     revReady: state.phase === 3,
-    revQuestion: '从倒谱能重建原来的信号吗？',
-    revAnswer: state.revAnswer,
-    revExplain:
-      state.revAnswer === 'partial'
-        ? `部分能。倒谱保留的是 |FFT| 的对数：周期 ${state.period}、基频 ${state.f0 ?? S6_FS / state.period} Hz、回声延迟 ${state.echo} 都能读出来；相位和波形细节不在里面。`
-        : '',
+    revProbe: state.revProbe,
+    revExplain: state.revProbe
+      ? `周期读回来了（quefrency ${state.peakIndex ?? state.period} 就是周期 ${state.period}），回声延迟 ${state.echo} 也在；但 log|FFT| 里没有相位，零相位重建的波形和原信号差得远。倒谱保住了结构和周期，没保住波形 —— 部分可逆。`
+      : '机器会从倒谱峰读回周期，再把幅度谱零相位 IFFT 回时域，和原信号逐点比出波形残差。',
   }
 }
 

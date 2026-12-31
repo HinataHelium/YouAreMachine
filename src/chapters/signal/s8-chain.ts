@@ -20,8 +20,15 @@ import {
   quantizeValue,
   realCepstrum,
 } from '../../domains/dsp'
-import type { Reversible, RuleRow, SignalMeta, SignalState, SignalView } from './common'
-import { fail, num, ok, referenceOf } from './common'
+import type {
+  LossEntry,
+  ReverseProbe,
+  RuleRow,
+  SignalMeta,
+  SignalState,
+  SignalView,
+} from './common'
+import { fail, num, ok, probeLoss, referenceOf, residualText } from './common'
 
 export interface S8State extends SignalState {
   readonly fs: number
@@ -36,7 +43,7 @@ export interface S8State extends SignalState {
   readonly cepstrumDone: boolean
   readonly peak: number | null
   readonly f0: number | null
-  readonly revAnswer: Reversible | null
+  readonly revProbe: ReverseProbe | null
 }
 
 export type S8Op =
@@ -52,7 +59,7 @@ export type S8Op =
   | { readonly kind: 'ifft' }
   | { readonly kind: 'pickPeak'; readonly index: number }
   | { readonly kind: 'submitF0'; readonly value: number }
-  | { readonly kind: 'reversibility'; readonly value: Reversible }
+  | { readonly kind: 'reverse' }
 
 export const S8_N = 64
 export const S8_F0 = 8
@@ -107,7 +114,7 @@ function makeState(): S8State {
     cepstrumDone: false,
     peak: null,
     f0: null,
-    revAnswer: null,
+    revProbe: null,
   }
 }
 
@@ -177,6 +184,37 @@ export function s8Data(state: S8State): S8Data {
   }
 }
 
+/**
+ * 逆回放实验：整条链只剩一个 f0，拿它去重建波形试试。
+ *
+ *   结构层：f0 是不是原信号的基频 —— 直接比数。
+ *   波形层：按 f0 合成同周期的脉冲串，和量化重构出来的序列逐点比 ——
+ *          量化、滤波、取幅度各自丢了东西，残差里全写着。
+ */
+export function s8Probe(state: S8State): ReverseProbe {
+  const data = s8Data(state)
+  const f0 = state.f0 ?? data.f0
+  const recon = s8Reconstruction(state)
+  const peak = Math.max(...recon.map((value) => Math.abs(value)), 1e-9)
+  const period = f0 === 0 ? 0 : state.fs / f0
+  const rebuilt = recon.map((_, n) => (period > 0 && Math.abs(n % period) < 1e-9 ? peak : 0))
+  let waveError = 0
+  for (let n = 0; n < recon.length; n++) {
+    waveError = Math.max(waveError, Math.abs((rebuilt[n] as number) - (recon[n] as number)))
+  }
+  const relative = waveError / peak
+  const structureOk = Math.abs(f0 - S8_F0) < 1e-9
+  const waveExact = relative <= 1e-6
+  const verdict = !structureOk ? 'no' : waveExact ? 'yes' : 'partial'
+
+  return {
+    sent: `${S8_N} 点量化重构序列 + 链的输出 f0 = ${num(f0)} Hz`,
+    back: `按 f0 合成同周期脉冲串（周期 ${num(period)} 点），逐点比`,
+    residual: `f0 残差 ${residualText(Math.abs(f0 - S8_F0))}；波形最大偏差 ${residualText(waveError)}（峰值的 ${num(relative * 100, 0)}%）`,
+    verdict,
+  }
+}
+
 export const s8Chain: Machine<S8State, S8Op, void> = {
   id: 'signal.chain',
 
@@ -195,7 +233,7 @@ export const s8Chain: Machine<S8State, S8Op, void> = {
     if (state.phase === 6) return [{ kind: 'ifft' }]
     if (state.phase === 7) return [{ kind: 'pickPeak' }]
     if (state.phase === 8) return [{ kind: 'submitF0' }]
-    return [{ kind: 'reversibility' }]
+    return [{ kind: 'reverse' }]
   },
 
   expected(state) {
@@ -218,7 +256,7 @@ export const s8Chain: Machine<S8State, S8Op, void> = {
     if (state.phase === 6) return { kind: 'ifft' }
     if (state.phase === 7) return { kind: 'pickPeak', index: s8Data(state).peak }
     if (state.phase === 8) return { kind: 'submitF0', value: S8_F0 }
-    return { kind: 'reversibility', value: 'partial' }
+    return { kind: 'reverse' }
   },
 
   step(state, op) {
@@ -316,20 +354,8 @@ export const s8Chain: Machine<S8State, S8Op, void> = {
       return ok({ ...state, f0: expected, phase: 9 })
     }
 
-    if (op.kind !== 'reversibility') return fail(state, '回答可逆性问题')
-    if (op.value === 'yes') {
-      return fail(
-        state,
-        '不能。整条链只留下了一个基频：量化丢了幅度分辨率，滤波删掉了 24/27 Hz，倒谱又丢了相位。基频能读出来，波形重建不出来。',
-      )
-    }
-    if (op.value === 'no') {
-      return fail(
-        state,
-        '不是完全不可逆：基频、周期、谐波结构都还在；丢的是相位、幅度细节和被滤掉的频带。所以是"部分可逆"。',
-      )
-    }
-    return ok({ ...state, revAnswer: op.value, finished: true })
+    if (op.kind !== 'reverse') return fail(state, '这一段只做一件事：跑逆回放')
+    return ok({ ...state, revProbe: s8Probe(state), finished: true })
   },
 
   status(state) {
@@ -356,7 +382,7 @@ export function describeS8(state: S8State): SignalView {
     { title: '倒谱', detail: 'IFFT 回倒谱域' },
     { title: '找峰', detail: '周期变成一个峰' },
     { title: '输出 f0', detail: 'fs / quefrency' },
-    { title: '可逆性', detail: '整条链丢了什么' },
+    { title: '逆回放', detail: '拿 f0 合成波形，逐点比残差' },
   ]
   const sub =
     state.phase === 0
@@ -380,7 +406,7 @@ export function describeS8(state: S8State): SignalView {
                 ? 1
                 : 0
               : state.phase === 9
-                ? state.revAnswer
+                ? state.revProbe
                   ? 1
                   : 0
                 : 0.8
@@ -445,13 +471,13 @@ export function describeS8(state: S8State): SignalView {
   } else {
     rule.push(
       { label: '当前状态', value: `整条链的输出：f0 = ${state.f0} Hz` },
-      { label: '本步输入', value: '判断：整条链的输出能重建原信号吗' },
-      { label: '输出', value: '一个可逆性结论' },
-      { label: '状态怎么变', value: '结论写进信息账本' },
+      { label: '本步输入', value: '按下逆回放：拿 f0 合成波形，和量化序列逐点比' },
+      { label: '输出', value: 'f0 残差与波形残差' },
+      { label: '状态怎么变', value: '残差写进信息账本' },
     )
   }
 
-  const losses = [
+  const losses: LossEntry[] = [
     {
       domain: '时间',
       detail: state.sampled ? `${S8_N} 个采样点；点与点之间没有数据` : '还没采样',
@@ -481,6 +507,7 @@ export function describeS8(state: S8State): SignalView {
       tone: 'kept' as const,
     },
   ]
+  if (state.revProbe) losses.push(probeLoss(state.revProbe))
 
   return {
     phase: state.phase,
@@ -490,12 +517,10 @@ export function describeS8(state: S8State): SignalView {
     progress: { done: Math.round((state.phase + sub) * 100) / 100, total: 10 },
     completed: state.finished,
     revReady: state.phase === 9,
-    revQuestion: '从这条链的输出（基频）能重建原来的信号吗？',
-    revAnswer: state.revAnswer,
-    revExplain:
-      state.revAnswer === 'partial'
-        ? `部分能。基频 ${state.f0 ?? S8_F0} Hz、周期 ${state.peak ?? S8_F0} 个样本、谐波结构都读出来了；但量化、滤波、取幅度各自丢掉了一层信息，波形本身回不去。这就是信号处理最诚实的结论：每一次表示转换都在选择保留什么、放弃什么。`
-        : '',
+    revProbe: state.revProbe,
+    revExplain: state.revProbe
+      ? `基频准（${state.f0 ?? S8_F0} Hz 分毫不差），波形对不上：量化把幅度切成了台阶，截止 ${S8_CUTOFF} Hz 把 ${3 * S8_F0} Hz 谐波和 ${S8_INTERFERER} Hz 干扰永久删掉，取幅度又把相位丢了。结构留下来了，波形没留下来 —— 部分可逆。这就是信号处理最诚实的结论：每一次表示转换都在选择保留什么、放弃什么。`
+      : '机器会拿链的输出 f0 合成一条同周期的脉冲串，和量化重构出来的序列逐点比，把偏差写成残差。',
   }
 }
 

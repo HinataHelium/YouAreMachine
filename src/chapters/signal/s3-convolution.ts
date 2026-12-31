@@ -10,8 +10,15 @@
 import type { AssistConfig, Machine } from '../../core/machine'
 import { Rng } from '../../core/prng'
 import { convolveAt, correlateAt, reverse } from '../../domains/dsp'
-import type { Reversible, RuleRow, SignalMeta, SignalState, SignalView } from './common'
-import { fail, ok, referenceOf } from './common'
+import type {
+  LossEntry,
+  ReverseProbe,
+  RuleRow,
+  SignalMeta,
+  SignalState,
+  SignalView,
+} from './common'
+import { classifyResidual, fail, num, ok, probeLoss, referenceOf, residualText } from './common'
 
 export type S3Mode = 'conv' | 'corr'
 
@@ -24,7 +31,7 @@ export interface S3State extends SignalState {
   readonly tapped: readonly number[]
   readonly convOutputs: readonly number[]
   readonly corrOutputs: readonly number[]
-  readonly revAnswer: Reversible | null
+  readonly revProbe: ReverseProbe | null
 }
 
 export type S3Op =
@@ -32,7 +39,7 @@ export type S3Op =
   | { readonly kind: 'switchMode'; readonly mode: S3Mode }
   | { readonly kind: 'tap'; readonly k: number }
   | { readonly kind: 'commit'; readonly value: number }
-  | { readonly kind: 'reversibility'; readonly value: Reversible }
+  | { readonly kind: 'reverse' }
 
 export interface S3Tap {
   readonly k: number
@@ -41,6 +48,38 @@ export interface S3Tap {
   readonly coefficient: number
   readonly product: number
   readonly tapped: boolean
+}
+
+/**
+ * 逆回放实验：已知 h 和卷积输出，用反卷积把 x 一个个代回来。
+ *
+ * y[n] = Σ h[k]·x[n−k]，h[0] ≠ 0，所以可以按 n 从小到大递推：
+ * x̂[n] = (y[n] − Σ_{k≥1} h[k]·x̂[n−k]) / h[0]。
+ * 代回来的 5 个数和原输入逐项比 —— 残差是不是零，就是这次实验的全部答案。
+ */
+export function s3Probe(state: S3State): ReverseProbe {
+  const h = state.h
+  const y = state.convOutputs
+  const recon: number[] = []
+  for (let n = 0; n < state.x.length; n++) {
+    let acc = y[n] ?? 0
+    for (let k = 1; k < h.length; k++) {
+      acc -= (h[k] as number) * (recon[n - k] ?? 0)
+    }
+    recon.push(acc / (h[0] as number))
+  }
+  let maxError = 0
+  for (let n = 0; n < state.x.length; n++) {
+    maxError = Math.max(maxError, Math.abs((recon[n] as number) - (state.x[n] as number)))
+  }
+  const peak = Math.max(...state.x.map((value) => Math.abs(value)), 1)
+  const relative = maxError / peak
+  return {
+    sent: `卷积输出 [${y.map((value) => num(value, 2)).join(', ')}] 与 h = [${h.map((value) => num(value, 2)).join(', ')}]`,
+    back: '反卷积递推 x̂[n] = (y[n] − Σ h[k]·x̂[n−k]) / h[0]',
+    residual: `重建输入 [${recon.map((value) => num(value, 2)).join(', ')}]，最大偏差 ${residualText(maxError)}`,
+    verdict: classifyResidual(relative, 0.1),
+  }
 }
 
 function makeState(seed: string): S3State {
@@ -59,7 +98,7 @@ function makeState(seed: string): S3State {
     tapped: [],
     convOutputs: [],
     corrOutputs: [],
-    revAnswer: null,
+    revProbe: null,
   }
 }
 
@@ -127,7 +166,7 @@ export const s3Convolution: Machine<S3State, S3Op, void> = {
     if (state.phase === 0) return [{ kind: 'toggleFlip' }, { kind: 'tap' }, { kind: 'commit' }]
     if (state.phase === 1) return [{ kind: 'switchMode' }]
     if (state.phase === 2) return [{ kind: 'tap' }, { kind: 'commit' }]
-    return [{ kind: 'reversibility' }]
+    return [{ kind: 'reverse' }]
   },
 
   expected(state) {
@@ -140,7 +179,7 @@ export const s3Convolution: Machine<S3State, S3Op, void> = {
       if (nextTap !== undefined) return { kind: 'tap', k: nextTap }
       return { kind: 'commit', value: s3ExpectedOutput(state) }
     }
-    return { kind: 'reversibility', value: 'yes' }
+    return { kind: 'reverse' }
   },
 
   step(state, op) {
@@ -209,20 +248,8 @@ export const s3Convolution: Machine<S3State, S3Op, void> = {
       return ok(commitOutput(state, op.value))
     }
 
-    if (op.kind !== 'reversibility') return fail(state, '回答可逆性问题')
-    if (op.value === 'no') {
-      return fail(
-        state,
-        '这一次 h = [1, 2] 的频响没有零点，理论上可以反解出 x。滤波关会看到另一面：一旦 h 把某个频率乘成 0，那个频率就永远回不来。',
-      )
-    }
-    if (op.value === 'partial') {
-      return fail(
-        state,
-        '这里不是"部分"：已知 h、没有噪声时，卷积输出和输入是一一对应的。可逆性会被噪声和 h 的零点破坏，但那是另外两件事。',
-      )
-    }
-    return ok({ ...state, revAnswer: op.value, finished: true })
+    if (op.kind !== 'reverse') return fail(state, '这一段只做一件事：跑逆回放')
+    return ok({ ...state, revProbe: s3Probe(state), finished: true })
   },
 
   status(state) {
@@ -242,7 +269,7 @@ export function describeS3(state: S3State): SignalView {
   const phases = [
     { title: '卷积', detail: '翻转 h，滑过 x，每个输出做一次乘加' },
     { title: '相关', detail: '不翻转，用同一组数再滑一遍' },
-    { title: '可逆性', detail: '知道 h 就能反解吗' },
+    { title: '逆回放', detail: '按 h 反卷积，把 x 代回来' },
   ]
   const taps = s3Taps(state)
   const outputs = activeOutputs(state)
@@ -253,7 +280,7 @@ export function describeS3(state: S3State): SignalView {
         ? 0
         : state.phase === 2
           ? (state.corrOutputs.length / s3OutputCount(state)) * 0.5 + 0.5
-          : state.revAnswer
+          : state.revProbe
             ? 1
             : 0
 
@@ -296,13 +323,13 @@ export function describeS3(state: S3State): SignalView {
         label: '当前状态',
         value: `卷积：${state.convOutputs.join(', ')}；相关：${state.corrOutputs.join(', ')}`,
       },
-      { label: '本步输入', value: '判断：知道 h 和输出，能还原 x 吗' },
-      { label: '输出', value: '一个可逆性结论' },
-      { label: '状态怎么变', value: '结论写进信息账本' },
+      { label: '本步输入', value: '按下逆回放：按 h 把 x 反解回来' },
+      { label: '输出', value: '反解出的 5 个输入与逐项残差' },
+      { label: '状态怎么变', value: '残差写进信息账本' },
     )
   }
 
-  const losses = [
+  const losses: LossEntry[] = [
     {
       domain: '时间',
       detail: '每个输出都把窗口里的多个输入压成了一个数；位置信息被混进幅度里',
@@ -314,6 +341,7 @@ export function describeS3(state: S3State): SignalView {
       tone: 'kept' as const,
     },
   ]
+  if (state.revProbe) losses.push(probeLoss(state.revProbe))
 
   return {
     phase: state.phase,
@@ -323,12 +351,10 @@ export function describeS3(state: S3State): SignalView {
     progress: { done: Math.round((state.phase + sub) * 100) / 100, total: 3 },
     completed: state.finished,
     revReady: state.phase === 3,
-    revQuestion: '知道 h、也知道卷积输出，能还原输入 x 吗？',
-    revAnswer: state.revAnswer,
-    revExplain:
-      state.revAnswer === 'yes'
-        ? '可以。h = [1, 2] 的频响在单位圆上没有零点，卷积是一一对应的；反卷积能还原 x。但噪声会被放大 —— 如果 h 有零点，那个频率就彻底没了，下一关的滤波器正是这种情况。'
-        : '',
+    revProbe: state.revProbe,
+    revExplain: state.revProbe
+      ? '反解出的 5 个数和原输入逐项相同（差别只是浮点末位）：h 的频响在单位圆上没有零点，递推除法每一阶都除得动，卷积在这个条件下是一一对应的。噪声会被反卷积放大、h 一旦有零点就会除出问题 —— 那是下一关滤波器要面对的另一面。'
+      : '机器会按 x̂[n] = (y[n] − Σ h[k]·x̂[n−k]) / h[0] 从 n = 0 递推，把 5 个输入逐个反解回来，再和原输入逐项比。',
   }
 }
 

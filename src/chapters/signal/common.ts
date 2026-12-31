@@ -40,6 +40,55 @@ export interface LossEntry {
 
 export type Reversible = 'yes' | 'no' | 'partial'
 
+/**
+ * 一次逆运算实验的测量结果。
+ *
+ * 可逆性在这里不是一道选择题：机器把输出送回输入、跑一遍逆运算，
+ * 再和原始输入逐项比对。残差写在这里，结论由残差算出来。
+ */
+export interface ReverseProbe {
+  /** 送进逆变换的是哪份数据 */
+  readonly sent: string
+  /** 逆变换做了什么、拿回了什么 */
+  readonly back: string
+  /** 与原始输入逐项比对的残差 */
+  readonly residual: string
+  /** 残差换出来的判决 */
+  readonly verdict: Reversible
+}
+
+/**
+ * 残差判据：相对残差 ≤ exactLimit 算精确可逆（浮点噪声以内）；
+ * ≤ partialLimit 算部分可逆；再大就是不可逆。
+ */
+export function classifyResidual(
+  relative: number,
+  partialLimit: number,
+  exactLimit = 1e-9,
+): Reversible {
+  if (!Number.isFinite(relative)) return 'no'
+  if (relative <= exactLimit) return 'yes'
+  return relative <= partialLimit ? 'partial' : 'no'
+}
+
+/** 逆运算实验落进信息账本的那一行 */
+export function probeLoss(probe: ReverseProbe): LossEntry {
+  const tone: LossEntry['tone'] =
+    probe.verdict === 'yes' ? 'kept' : probe.verdict === 'partial' ? 'partial' : 'lost'
+  return {
+    domain: '逆回放',
+    detail: `${probe.sent} → ${probe.back}：${probe.residual}`,
+    tone,
+  }
+}
+
+/** 判决的中文说法，UI 与复盘共用 */
+export const VERDICT_LABEL: Record<Reversible, string> = {
+  yes: '精确可逆',
+  no: '不可逆',
+  partial: '部分可逆',
+}
+
 /** 所有关卡状态都带这三个字段，SignalShell 只依赖它们 */
 export interface SignalState {
   readonly phase: number
@@ -54,10 +103,11 @@ export interface SignalView extends Record<string, unknown> {
   readonly losses: readonly LossEntry[]
   readonly progress: { readonly done: number; readonly total: number }
   readonly completed: boolean
-  /** 是否已经走到"该回答可逆性"的那一步 */
+  /** 是否已经走到"该跑逆回放"的那一步 */
   readonly revReady: boolean
-  readonly revQuestion: string
-  readonly revAnswer: Reversible | null
+  /** 逆运算实验；还没跑时是 null */
+  readonly revProbe: ReverseProbe | null
+  /** 这道逆回放说明：要做什么、为什么这样做 */
   readonly revExplain: string
 }
 
@@ -120,6 +170,13 @@ export function formatDegrees(radians: number): string {
 export function num(value: number, digits = 2): string {
   const rounded = Number(value.toFixed(digits))
   return String(Object.is(rounded, -0) ? 0 : rounded)
+}
+
+/** 残差显示：太小就用科学计数，免得一串 0 看不出那是浮点噪声 */
+export function residualText(value: number): string {
+  if (value === 0) return '0'
+  if (Math.abs(value) < 1e-3) return value.toExponential(1)
+  return num(value, 3)
 }
 
 /** 复数数组 → 表里的字符串 */

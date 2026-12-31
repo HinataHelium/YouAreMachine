@@ -6,14 +6,15 @@ import { cepstrumPeak, convolve, realCepstrum } from '../src/domains/dsp'
 const SEED = 's6-test'
 
 describe('S6 · 倒谱', () => {
-  it('自动通关：接链、找峰、算基频、可逆性', () => {
+  it('自动通关：接链、找峰、算基频、逆回放实验', () => {
     const run = runToEnd(s6Cepstrum, s6Cepstrum.init(SEED, ASSIST_GUIDED))
     expect(run.ok).toBe(true)
     const end = run.states[run.states.length - 1]
     expect(end?.chain).toEqual(S6_STAGES.map((stage) => stage.correct))
     expect(end?.peakIndex).toBe(end?.period)
     expect(end?.f0).toBe(S6_FS / (end?.period as number))
-    expect(end?.revAnswer).toBe('partial')
+    expect(end?.revProbe?.verdict).toBe('partial')
+    expect(end?.revProbe?.residual).toContain('周期读回')
     expect(end?.finished).toBe(true)
   })
 

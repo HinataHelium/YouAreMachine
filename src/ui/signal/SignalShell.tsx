@@ -3,22 +3,20 @@
  *
  * 每一关都长这样：
  *   左上时域 / 右上频域 / 中间机器状态 / 侧栏规则卡 + 信息账本
- *   底部：撤销、重做、重来；通关后是可逆性结论与复盘
+ *   底部：撤销、重做、重来；通关后是逆回放实测与复盘
  *
  * 具体操作区由各关自己渲染，外壳只管"机器协议 + 展示框架"。
+ *
+ * 关于可逆性：这里没有三选一。可逆与否是机器把输出送回输入、跑一遍逆运算、
+ * 再和原始输入逐项比对量出来的。外壳只负责按一下"逆回放"、把残差摊出来。
  */
 
 import type { ReactNode } from 'react'
-import type { Reversible, SignalMeta, SignalState, SignalView } from '../../chapters/signal/common'
+import type { SignalMeta, SignalState, SignalView } from '../../chapters/signal/common'
+import { VERDICT_LABEL } from '../../chapters/signal/common'
 import type { Op } from '../../core/machine'
 import { Callout, Recap } from '../shared'
 import type { SignalDriver } from './useSignal'
-
-const REV_OPTIONS: readonly { value: Reversible; label: string }[] = [
-  { value: 'yes', label: '能，精确重建' },
-  { value: 'no', label: '不能' },
-  { value: 'partial', label: '部分能' },
-]
 
 export function SignalShell<S extends SignalState, O extends Op>({
   meta,
@@ -110,7 +108,7 @@ export function SignalShell<S extends SignalState, O extends Op>({
         <div className="stage">
           {children}
           {footer}
-          <ReversibilityGate level={level} view={view} />
+          <ReverseBench level={level} view={view} />
           {view.completed ? (
             <Recap
               rows={[
@@ -135,7 +133,7 @@ export function SignalShell<S extends SignalState, O extends Op>({
   )
 }
 
-function ReversibilityGate<S extends SignalState, O extends Op>({
+function ReverseBench<S extends SignalState, O extends Op>({
   level,
   view,
 }: {
@@ -143,35 +141,43 @@ function ReversibilityGate<S extends SignalState, O extends Op>({
   readonly view: SignalView
 }) {
   if (!view.revReady) return null
-  if (view.revAnswer) {
+  const probe = view.revProbe
+  if (probe) {
     return (
-      <Callout tone="ok" title="可逆性结论">
-        {view.revExplain}
+      <Callout tone="ok" title={`逆回放实测 · ${VERDICT_LABEL[probe.verdict]}`}>
+        <dl className="sig-probe">
+          <div>
+            <dt>送出</dt>
+            <dd>{probe.sent}</dd>
+          </div>
+          <div>
+            <dt>逆回放</dt>
+            <dd>{probe.back}</dd>
+          </div>
+          <div>
+            <dt>残差</dt>
+            <dd>{probe.residual}</dd>
+          </div>
+        </dl>
+        <p>{view.revExplain}</p>
       </Callout>
     )
   }
   return (
     <div className="task-card sig-rev">
       <div className="task-head">
-        <span className="task-index">这一关的最后一次判断</span>
-        <h3>{view.revQuestion}</h3>
+        <span className="task-index">这一关的最后一道工序</span>
+        <h3>把输出送回输入，跑一遍逆运算</h3>
       </div>
-      <p className="hint">
-        不是选择题：你在给这条链盖章。选错会告诉你丢的到底是哪一层信息，改回来再盖。
-      </p>
+      <p className="hint">{view.revExplain}</p>
       <div className="op-row">
-        {REV_OPTIONS.map((option) => (
-          <button
-            key={option.value}
-            type="button"
-            className="btn"
-            onClick={() =>
-              level.run({ kind: 'reversibility', value: option.value } as unknown as O)
-            }
-          >
-            {option.label}
-          </button>
-        ))}
+        <button
+          type="button"
+          className="btn"
+          onClick={() => level.run({ kind: 'reverse' } as unknown as O)}
+        >
+          逆回放
+        </button>
       </div>
     </div>
   )

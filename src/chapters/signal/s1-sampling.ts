@@ -12,8 +12,15 @@
 import type { AssistConfig, Machine } from '../../core/machine'
 import { Rng } from '../../core/prng'
 import { aliasFrequency, fitAtFrequency, nyquist } from '../../domains/dsp'
-import type { Reversible, RuleRow, SignalMeta, SignalState, SignalView } from './common'
-import { fail, num, ok, referenceOf } from './common'
+import type {
+  LossEntry,
+  ReverseProbe,
+  RuleRow,
+  SignalMeta,
+  SignalState,
+  SignalView,
+} from './common'
+import { classifyResidual, fail, num, ok, probeLoss, referenceOf, residualText } from './common'
 
 export interface S1Sample {
   readonly t: number
@@ -33,17 +40,18 @@ export interface S1State extends SignalState {
   /** 滤波前抓到的点，用来并排对比 */
   readonly beforeSamples: readonly S1Sample[]
   readonly guess: number | null
-  readonly claim: boolean | null
-  readonly revAnswer: Reversible | null
+  /** 分离实验的测量结果：两套分解能不能被这批采样点区分开 */
+  readonly demixProbe: ReverseProbe | null
+  readonly revProbe: ReverseProbe | null
 }
 
 export type S1Op =
   | { readonly kind: 'setRate'; readonly fs: number }
   | { readonly kind: 'tick' }
   | { readonly kind: 'guess'; readonly freq: number }
-  | { readonly kind: 'claim'; readonly canSeparate: boolean }
+  | { readonly kind: 'demix' }
   | { readonly kind: 'filter'; readonly cutoff: number | null }
-  | { readonly kind: 'reversibility'; readonly value: Reversible }
+  | { readonly kind: 'reverse' }
 
 export const S1_RATES = [4, 5, 10] as const
 export const S1_CUTOFFS = [2, 4, 14] as const
@@ -80,6 +88,108 @@ export function s1Residual(state: S1State, freq: number): number {
   ).residualRms
 }
 
+/** 采样前、未经抗混叠滤波的原始双音信号 */
+export function s1RawAt(state: S1State, t: number): number {
+  return (
+    state.amp1 * Math.sin(2 * Math.PI * state.f1 * t) +
+    state.amp2 * Math.sin(2 * Math.PI * state.f2 * t + state.phase2)
+  )
+}
+
+/**
+ * 分离实验：拿两套不同的分解去拟合同一批采样点，看残差能不能把它们区分开。
+ *
+ *   单音模型：只有表观频率上的一个正弦（幅度、相位待定，用最小二乘解出）
+ *   双音模型：3 Hz 有用 + 13 Hz 干扰（原样）
+ *
+ * 如果两套模型的残差都是数值噪声量级，那么这批采样点根本没有区分它们的能力
+ * —— 不是"算不准"，是数据里没有那个信息。
+ */
+export function s1Demix(state: S1State): ReverseProbe {
+  const samples = state.samples
+  const fs = state.fs
+  const apparent = s1Apparent(state)
+  let ss = 0
+  let sc = 0
+  let cc = 0
+  let sx = 0
+  let cx = 0
+  for (const sample of samples) {
+    const s = Math.sin(2 * Math.PI * apparent * sample.t)
+    const c = Math.cos(2 * Math.PI * apparent * sample.t)
+    ss += s * s
+    sc += s * c
+    cc += c * c
+    sx += s * sample.value
+    cx += c * sample.value
+  }
+  const det = ss * cc - sc * sc
+  const ampSin = det === 0 ? 0 : (sx * cc - cx * sc) / det
+  const ampCos = det === 0 ? 0 : (cx * ss - sx * sc) / det
+
+  let singleResidual = 0
+  let dualResidual = 0
+  for (const sample of samples) {
+    const single =
+      ampSin * Math.sin(2 * Math.PI * apparent * sample.t) +
+      ampCos * Math.cos(2 * Math.PI * apparent * sample.t)
+    singleResidual = Math.max(singleResidual, Math.abs(sample.value - single))
+    dualResidual = Math.max(dualResidual, Math.abs(sample.value - s1RawAt(state, sample.t)))
+  }
+
+  const indistinguishable = singleResidual <= 1e-6 && dualResidual <= 1e-6
+  return {
+    sent: `${samples.length} 个采样点（${fs} Hz，表观 ${apparent} Hz）`,
+    back: `分别拟合「单音 ${apparent} Hz」与「${state.f1} Hz + ${state.f2} Hz 双音」`,
+    residual: `单音残差 ${residualText(singleResidual)}，双音残差 ${residualText(dualResidual)}`,
+    verdict: indistinguishable ? 'no' : 'yes',
+  }
+}
+
+/**
+ * 逆回放实验：把采样点用带限插值（sinc 核）送回连续时间，
+ * 再和采样前那条原始双音信号逐点比。
+ *
+ * 采样点里本来就只剩下 3 Hz 的那一半：不管用什么插值核，13 Hz 的成分
+ * 都不可能从点里长回来。差多少，量出来就是残差。
+ */
+export function s1Probe(state: S1State): ReverseProbe {
+  const samples = state.samples
+  const fs = state.fs
+  const rebuild = (t: number): number => {
+    let sum = 0
+    for (let n = 0; n < samples.length; n++) {
+      const x = (t - n / fs) * fs
+      const sinc = Math.abs(x) < 1e-12 ? 1 : Math.sin(Math.PI * x) / (Math.PI * x)
+      sum += (samples[n] as S1Sample).value * sinc
+    }
+    return sum
+  }
+
+  let maxError = 0
+  let worstAt = 0
+  const step = 0.05
+  // 只用采样点覆盖范围的内段，避开两端被截断的 sinc 涟漪
+  const lo = Math.min(0.35, (samples.length - 1) / fs / 2)
+  const hi = (samples.length - 1) / fs - lo
+  for (let t = lo; t <= hi + 1e-9; t += step) {
+    const error = Math.abs(rebuild(t) - s1RawAt(state, t))
+    if (error > maxError) {
+      maxError = error
+      worstAt = t
+    }
+  }
+
+  const peak = state.amp1 + state.amp2
+  const relative = peak === 0 ? 0 : maxError / peak
+  return {
+    sent: `${samples.length} 个采样点（${fs} Hz，截止 ${state.cutoff ?? '关'} Hz）`,
+    back: 'sinc 带限插值回连续时间，与未滤波的双音原信号逐点比',
+    residual: `最大偏差 ${residualText(maxError)} @ t = ${num(worstAt)} s（双音峰值的 ${num(relative * 100, 0)}%）`,
+    verdict: classifyResidual(relative, 0.1),
+  }
+}
+
 function makeState(seed: string): S1State {
   const rng = new Rng(`s1:${seed}`)
   const phase2 = Math.round((rng.nextRange(0, 9) / 10) * Math.PI * 10) / 10
@@ -97,8 +207,8 @@ function makeState(seed: string): S1State {
     samples: [],
     beforeSamples: [],
     guess: null,
-    claim: null,
-    revAnswer: null,
+    demixProbe: null,
+    revProbe: null,
   }
 }
 
@@ -120,10 +230,10 @@ export const s1Sampling: Machine<S1State, S1Op, void> = {
     if (state.finished) return []
     if (state.phase === 0) return [{ kind: 'setRate' }, { kind: 'tick' }]
     if (state.phase === 1) {
-      return state.guess === null ? [{ kind: 'guess' }] : [{ kind: 'claim' }]
+      return state.guess === null ? [{ kind: 'guess' }] : [{ kind: 'demix' }]
     }
     if (state.phase === 2) return [{ kind: 'setRate' }, { kind: 'filter' }]
-    return state.samples.length < S1_SAMPLES ? [{ kind: 'tick' }] : [{ kind: 'reversibility' }]
+    return state.samples.length < S1_SAMPLES ? [{ kind: 'tick' }] : [{ kind: 'reverse' }]
   },
 
   expected(state) {
@@ -134,14 +244,14 @@ export const s1Sampling: Machine<S1State, S1Op, void> = {
     }
     if (state.phase === 1) {
       if (state.guess === null) return { kind: 'guess', freq: s1Apparent(state) }
-      return { kind: 'claim', canSeparate: false }
+      return { kind: 'demix' }
     }
     if (state.phase === 2) {
       if (state.fs < 2 * state.f1) return { kind: 'setRate', fs: 10 }
       return { kind: 'filter', cutoff: 4 }
     }
     if (state.samples.length < S1_SAMPLES) return { kind: 'tick' }
-    return { kind: 'reversibility', value: 'no' }
+    return { kind: 'reverse' }
   },
 
   step(state, op) {
@@ -156,7 +266,7 @@ export const s1Sampling: Machine<S1State, S1Op, void> = {
       }
       if (op.fs === state.fs) return fail(state, `采样率已经是 ${state.fs} Hz`)
       if (state.phase === 0) {
-        return ok({ ...state, fs: op.fs, samples: [], guess: null, claim: null })
+        return ok({ ...state, fs: op.fs, samples: [], guess: null, demixProbe: null })
       }
       // 第二阶段提高采样率：旧点保留成"历史"，新点从空开始
       return ok({ ...state, fs: op.fs, cutoff: null })
@@ -187,14 +297,9 @@ export const s1Sampling: Machine<S1State, S1Op, void> = {
         }
         return ok({ ...state, guess: op.freq })
       }
-      if (op.kind !== 'claim') return fail(state, '先测频率，再判断能不能分开')
-      if (op.canSeparate) {
-        return fail(
-          state,
-          `不能。${state.f2} Hz 折回来正好是 ${s1Apparent(state)} Hz；在采样点上，它和 ${state.f1} Hz 的有用信号是同一条正弦。不是你算错了，是信息真的丢了。`,
-        )
-      }
-      return ok({ ...state, claim: false, phase: 2 })
+      if (op.kind !== 'demix') return fail(state, '先测频率，再跑分离实验')
+      if (state.guess === null) return fail(state, '先测出表观频率，再做分离实验')
+      return ok({ ...state, demixProbe: s1Demix(state), phase: 2 })
     }
 
     if (state.phase === 2) {
@@ -239,21 +344,9 @@ export const s1Sampling: Machine<S1State, S1Op, void> = {
       const next = tick(state)
       return ok(next)
     }
-    if (op.kind !== 'reversibility') return fail(state, '先复采 10 个点，再回答可逆性')
+    if (op.kind !== 'reverse') return fail(state, '先复采 10 个点，再做逆回放')
     if (state.samples.length < S1_SAMPLES) return fail(state, '先把 10 个点采完')
-    if (op.value === 'yes') {
-      return fail(
-        state,
-        '滤波之后有用信号是干净的，但被滤掉的 13 Hz 永远回不来；如果一开始就不滤波，混叠之后两个频率也分不开。两条路都不可逆。',
-      )
-    }
-    if (op.value === 'partial') {
-      return fail(
-        state,
-        '不是部分可逆：一旦采样发生混叠，或者滤波器把频带切掉，丢失的信息没有任何算法能补回来。',
-      )
-    }
-    return ok({ ...state, revAnswer: op.value, finished: true })
+    return ok({ ...state, revProbe: s1Probe(state), finished: true })
   },
 
   status(state) {
@@ -272,22 +365,22 @@ export const s1Sampling: Machine<S1State, S1Op, void> = {
 export function describeS1(state: S1State): SignalView {
   const phases = [
     { title: '采样', detail: '每秒闭合开关 10 次，抓 10 个瞬时值' },
-    { title: '诊断', detail: '从采样点测频率，再看能不能分辨' },
+    { title: '诊断', detail: '从采样点测频率，再跑一次分离实验' },
     { title: '抗混叠', detail: '采样之前先把高频挡掉' },
-    { title: '复采', detail: '用干净的采样点收尾' },
+    { title: '逆回放', detail: '把复采的点插回连续时间，量残差' },
   ]
   const apparent = s1Apparent(state)
   const sub =
     state.phase === 0
       ? state.samples.length / S1_SAMPLES
       : state.phase === 1
-        ? (state.guess === null ? 0 : 0.5) + (state.claim === null ? 0 : 0.5)
+        ? (state.guess === null ? 0 : 0.5) + (state.demixProbe === null ? 0 : 0.5)
         : state.phase === 2
           ? state.cutoff === null
             ? 0
             : 1
           : state.samples.length / S1_SAMPLES === 1
-            ? state.revAnswer
+            ? state.revProbe
               ? 1
               : 0.5
             : state.samples.length / S1_SAMPLES / 2
@@ -311,12 +404,18 @@ export function describeS1(state: S1State): SignalView {
         value:
           state.guess === null
             ? '从候选里选出能穿过这些点的频率'
-            : '判断：从采样点能分辨这两个频率吗',
+            : '按下分离实验：用单音 / 双音两套模型拟合同一批点',
       },
-      { label: '输出', value: state.guess === null ? '一个表观频率' : '一个"能/不能"的结论' },
+      {
+        label: '输出',
+        value:
+          state.guess === null
+            ? '一个表观频率'
+            : `两套模型的残差（${state.demixProbe?.residual ?? '待测'}）`,
+      },
       {
         label: '状态怎么变',
-        value: '候选频率里，残差最小的那个就是表观频率；13 Hz 也可能落在同一个点上',
+        value: '候选频率里，残差最小的那个就是表观频率；两套模型残差都是噪声量级，就说明分不开',
       },
     )
   } else if (state.phase === 2) {
@@ -341,7 +440,7 @@ export function describeS1(state: S1State): SignalView {
     )
   }
 
-  const losses = [
+  const losses: LossEntry[] = [
     {
       domain: '时间',
       detail: `每秒只剩 ${state.fs} 个时刻，点与点之间的时间没有数据`,
@@ -363,6 +462,14 @@ export function describeS1(state: S1State): SignalView {
   ]
 
   const doneRevReady = state.phase === 3 && state.samples.length >= S1_SAMPLES
+  if (state.demixProbe) {
+    losses.push({
+      domain: '可分辨性',
+      detail: `分离实验：${state.demixProbe.residual} —— 单音和双音给的是同一批点`,
+      tone: 'lost',
+    })
+  }
+  if (state.revProbe) losses.push(probeLoss(state.revProbe))
 
   return {
     phase: state.phase,
@@ -372,12 +479,10 @@ export function describeS1(state: S1State): SignalView {
     progress: { done: Math.round((state.phase + sub) * 100) / 100, total: 4 },
     completed: state.finished,
     revReady: doneRevReady,
-    revQuestion: '从复采后的这 10 个点，能重建原来的双音信号吗？',
-    revAnswer: state.revAnswer,
-    revExplain:
-      state.revAnswer === 'no'
-        ? '不能。滤波器保住了有用信号，代价是 13 Hz 被永久切除；而不滤波时，混叠让两个频率在采样点上完全重合。区别只在于"丢在采样前"还是"丢在采样后"，丢了就是丢了。'
-        : '',
+    revProbe: state.revProbe,
+    revExplain: state.revProbe
+      ? `采样点里只有 ${state.f1} Hz 那一半：${state.f2} Hz 被截止 ${state.cutoff} Hz 的滤波器挡在采样之前，永远回不来；如果一开始不滤波，它在 ${state.fs} Hz 采样下折回 ${apparent} Hz，和有用信号在采样点上逐点重合，同样分不开。区别只是"丢在采样前"还是"丢在采样后"——残差量到的正是丢掉的那一层。`
+      : '机器会把复采的 10 个点用 sinc 核插回连续时间，再和采样前那条未滤波的双音信号逐点比，残差就是被永久挡掉的那部分。',
   }
 }
 

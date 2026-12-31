@@ -6,15 +6,24 @@ import { sineAt } from '../src/domains/dsp'
 const SEED = 's0-test'
 
 describe('S0 · 连续信号', () => {
-  it('自动通关：10 个点 + 参数 + 四个奇次谐波 + 可逆性', () => {
+  it('自动通关：10 个点 + 参数 + 四个奇次谐波 + 逆回放实验', () => {
     const run = runToEnd(s0Continuous, s0Continuous.init(SEED, ASSIST_GUIDED))
     expect(run.ok).toBe(true)
     const end = run.states[run.states.length - 1]
     expect(end?.points).toHaveLength(S0_TARGET_POINTS)
     expect(end?.harmonics).toEqual([3, 5, 7, 9])
     expect(end?.phase).toBe(3)
-    expect(end?.revAnswer).toBe('no')
+    expect(end?.revProbe?.verdict).toBe('no')
+    expect(end?.revProbe?.residual).toContain('最大偏差')
     expect(end?.finished).toBe(true)
+  })
+
+  it('最后一段没有可选项：只能发逆回放，判决由残差算', () => {
+    const run = runToEnd(s0Continuous, s0Continuous.init(SEED, ASSIST_GUIDED))
+    const beforeLast = run.states[run.states.length - 2]
+    if (!beforeLast) throw new Error('no state')
+    expect(s0Continuous.legal(beforeLast)).toEqual([{ kind: 'reverse' }])
+    expect(run.ops[run.ops.length - 1]).toEqual({ kind: 'reverse' })
   })
 
   it('玩家放下的每个点都真的满足 x(t)=A·sin(2πft+φ)', () => {

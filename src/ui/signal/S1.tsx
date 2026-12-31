@@ -14,6 +14,7 @@ import {
   s1SignalAt,
 } from '../../chapters/signal/s1-sampling'
 import { fitAtFrequency, nyquist } from '../../domains/dsp'
+import { Callout } from '../shared'
 import { Scope, type ScopeSeries } from './Scope'
 import { SignalShell } from './SignalShell'
 import type { SignalDriver } from './useSignal'
@@ -161,25 +162,42 @@ function S1Stage({ level }: { level: SignalDriver<S1State, S1Op> }) {
           {state.guess !== null ? (
             <>
               <p className="hint">
-                你测到的是 {state.guess} Hz。现在回答关键问题：{state.guess} Hz 和 13 Hz
-                在采样点上分得开吗？
+                你测到的是 {state.guess} Hz。现在做分离实验：拿「单音 {apparent} Hz」和「
+                {state.f1} Hz + {state.f2} Hz 双音」两套模型分别拟合这 10
+                个点，看残差能不能把它们区分开。
               </p>
-              <div className="op-row">
-                <button
-                  type="button"
-                  className="btn"
-                  onClick={() => level.run({ kind: 'claim', canSeparate: true })}
-                >
-                  能分开
-                </button>
-                <button
-                  type="button"
-                  className="btn btn-primary"
-                  onClick={() => level.run({ kind: 'claim', canSeparate: false })}
-                >
-                  不能，信息丢了
-                </button>
-              </div>
+              {state.demixProbe ? (
+                <Callout tone="ok" title="分离实验">
+                  <dl className="sig-probe">
+                    <div>
+                      <dt>送出</dt>
+                      <dd>{state.demixProbe.sent}</dd>
+                    </div>
+                    <div>
+                      <dt>拟合</dt>
+                      <dd>{state.demixProbe.back}</dd>
+                    </div>
+                    <div>
+                      <dt>残差</dt>
+                      <dd>{state.demixProbe.residual}</dd>
+                    </div>
+                  </dl>
+                  <p>
+                    两套模型给出同一批点、残差都在数值噪声量级：这批采样点没有区分它们的能力。
+                    不是算错了，是 {state.f2} Hz 折回来正好落在 {apparent} Hz 上，信息真的丢了。
+                  </p>
+                </Callout>
+              ) : (
+                <div className="op-row">
+                  <button
+                    type="button"
+                    className="btn btn-primary"
+                    onClick={() => level.run({ kind: 'demix' })}
+                  >
+                    跑分离实验
+                  </button>
+                </div>
+              )}
             </>
           ) : (
             <p className="hint">残差最小的那个频率就是这些点"看起来"的频率。点它。</p>

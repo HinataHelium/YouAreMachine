@@ -19,8 +19,15 @@ import {
   quantizeLevels,
   quantizeValue,
 } from '../../domains/dsp'
-import type { Reversible, RuleRow, SignalMeta, SignalState, SignalView } from './common'
-import { fail, num, ok, referenceOf } from './common'
+import type {
+  LossEntry,
+  ReverseProbe,
+  RuleRow,
+  SignalMeta,
+  SignalState,
+  SignalView,
+} from './common'
+import { classifyResidual, fail, num, ok, probeLoss, referenceOf, residualText } from './common'
 
 export interface S2Commit {
   readonly value: number
@@ -36,7 +43,7 @@ export interface S2State extends SignalState {
   readonly chosenCode: number | null
   readonly bitFlags: readonly boolean[]
   readonly committed: readonly S2Commit[]
-  readonly revAnswer: Reversible | null
+  readonly revProbe: ReverseProbe | null
 }
 
 export type S2Op =
@@ -44,7 +51,7 @@ export type S2Op =
   | { readonly kind: 'toggleBit'; readonly index: number }
   | { readonly kind: 'commit' }
   | { readonly kind: 'setBits'; readonly bits: number }
-  | { readonly kind: 'reversibility'; readonly value: Reversible }
+  | { readonly kind: 'reverse' }
 
 export const S2_START_BITS = 3
 export const S2_REDUCED_BITS = 2
@@ -57,6 +64,30 @@ export function s2Value(state: S2State): number {
 export function s2LevelRange(code: number, bits: number): { low: number; high: number } {
   const size = 1 / quantizeLevels(bits)
   return { low: code * size, high: (code + 1) * size }
+}
+
+/**
+ * 逆回放实验：把每个整数码查回档位中心，和量化前的原值逐项比。
+ *
+ * 只要有一个样本回不到原值，这个映射就不是一对一的 —— 判决不靠猜，
+ * 靠残差里有没有非零项。
+ */
+export function s2Probe(state: S2State): ReverseProbe {
+  const rows = state.committed
+  const lsb = 1 / quantizeLevels(S2_REDUCED_BITS)
+  let maxError = 0
+  for (const row of rows) {
+    const decoded = quantizeValue(row.code, row.bits)
+    maxError = Math.max(maxError, Math.abs(decoded - row.value))
+  }
+  const relative = maxError / lsb
+  const coarse = rows.filter((row) => row.bits === S2_REDUCED_BITS).length
+  return {
+    sent: `${rows.length} 个整数码（3 bit × ${rows.length - coarse}、2 bit × ${coarse}）`,
+    back: '逐码查回档位中心（解码）',
+    residual: `最大误差 ${residualText(maxError)}（${num(relative, 2)} LSB，2 bit 档宽 ${num(lsb, 2)}）`,
+    verdict: classifyResidual(relative, 0),
+  }
 }
 
 function makeState(seed: string): S2State {
@@ -75,7 +106,7 @@ function makeState(seed: string): S2State {
     chosenCode: null,
     bitFlags: new Array<boolean>(S2_START_BITS).fill(false),
     committed: [],
-    revAnswer: null,
+    revProbe: null,
   }
 }
 
@@ -118,7 +149,7 @@ export const s2Quantize: Machine<S2State, S2Op, void> = {
     if (state.finished) return []
     if (state.phase === 0 || state.phase === 2) return [{ kind: 'chooseCode' }]
     if (state.phase === 1) return [{ kind: 'toggleBit' }, { kind: 'commit' }]
-    return [{ kind: 'reversibility' }]
+    return [{ kind: 'reverse' }]
   },
 
   expected(state) {
@@ -135,7 +166,7 @@ export const s2Quantize: Machine<S2State, S2Op, void> = {
       if (wrong >= 0) return { kind: 'toggleBit', index: wrong }
       return { kind: 'commit' }
     }
-    return { kind: 'reversibility', value: 'no' }
+    return { kind: 'reverse' }
   },
 
   step(state, op) {
@@ -204,20 +235,8 @@ export const s2Quantize: Machine<S2State, S2Op, void> = {
       return ok(next)
     }
 
-    if (op.kind !== 'reversibility') return fail(state, '回答可逆性问题')
-    if (op.value === 'yes') {
-      return fail(
-        state,
-        '不能。量化把一整个区间的值映射到同一个整数码；解码只能回到档位中心，原来的值落在哪儿已经不知道了。',
-      )
-    }
-    if (op.value === 'partial') {
-      return fail(
-        state,
-        '不是部分可逆：你知道原值在档位范围内，但范围内的哪一个无法恢复。误差最大半个 LSB，这就是全部信息。',
-      )
-    }
-    return ok({ ...state, revAnswer: op.value, finished: true })
+    if (op.kind !== 'reverse') return fail(state, '这一段只做一件事：跑逆回放')
+    return ok({ ...state, revProbe: s2Probe(state), finished: true })
   },
 
   status(state) {
@@ -238,7 +257,7 @@ export function describeS2(state: S2State): SignalView {
     { title: '量化', detail: '把连续值落到 2^b 个档位之一' },
     { title: '编码', detail: '把档位编号写成 b 位二进制' },
     { title: '降位深', detail: '换成 2 bit，看误差怎么变大' },
-    { title: '可逆性', detail: '整数码能还原采样值吗' },
+    { title: '逆回放', detail: '整数码查回档位中心，量残差' },
   ]
   const value = s2Value(state)
   const code = state.chosenCode ?? quantizeCode(value, state.bits)
@@ -253,7 +272,7 @@ export function describeS2(state: S2State): SignalView {
           ? state.bits === S2_REDUCED_BITS
             ? 0.5 + state.committed.length / (TRAIN_VALUES + 1) / 2
             : 0
-          : state.revAnswer
+          : state.revProbe
             ? 1
             : 0
 
@@ -297,13 +316,13 @@ export function describeS2(state: S2State): SignalView {
   } else {
     rule.push(
       { label: '当前状态', value: `${TRAIN_VALUES + 1} 个样本已经量化并编码` },
-      { label: '本步输入', value: '判断：整数码能还原原始采样值吗' },
-      { label: '输出', value: '一个可逆性结论' },
-      { label: '状态怎么变', value: '结论写进信息账本：量化丢的是幅度分辨率' },
+      { label: '本步输入', value: '按下逆回放：把整数码查回档位中心' },
+      { label: '输出', value: '每个样本的还原误差' },
+      { label: '状态怎么变', value: '残差写进信息账本：量化丢的是幅度分辨率' },
     )
   }
 
-  const losses = [
+  const losses: LossEntry[] = [
     {
       domain: '幅度',
       detail: `每个值被折到 ${quantizeLevels(state.bits)} 个档位之一，误差最大半个 LSB`,
@@ -327,6 +346,7 @@ export function describeS2(state: S2State): SignalView {
       tone: 'lost',
     })
   }
+  if (state.revProbe) losses.push(probeLoss(state.revProbe))
 
   return {
     phase: state.phase,
@@ -336,12 +356,10 @@ export function describeS2(state: S2State): SignalView {
     progress: { done: Math.round((state.phase + sub) * 100) / 100, total: 4 },
     completed: state.finished,
     revReady: state.phase === 3,
-    revQuestion: '从量化后的整数码，能重建原始采样值吗？',
-    revAnswer: state.revAnswer,
-    revExplain:
-      state.revAnswer === 'no'
-        ? `不能。你只知道原值落在第 ${code} 档的区间里；解码只能回到档位中心 ${num(reconstruction, 4)}。这就是量化误差，也是"位数换动态范围"的全部代价。`
-        : '',
+    revProbe: state.revProbe,
+    revExplain: state.revProbe
+      ? `残差不是零：同一个码对应整个档位区间，解码只能回到档位中心 ${num(reconstruction, 4)}，原来的值落在区间哪一处已经不知道了。误差最大半个 LSB —— 这就是"用位数换动态范围"的全部代价。`
+      : '机器会把每个整数码查回它对应的档位中心，再和量化前的原值逐项比，把最大误差写成残差。',
   }
 }
 

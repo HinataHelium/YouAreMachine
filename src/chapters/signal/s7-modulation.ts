@@ -12,15 +12,24 @@ import type { AssistConfig, Machine } from '../../core/machine'
 import {
   amComponents,
   amWave,
+  analyticSignal,
   carsonBandwidth,
   coherentDetect,
   discriminator,
   envelopeDetect,
   fmWave,
+  instantaneousPhase,
   magnitudeSpectrum,
 } from '../../domains/dsp'
-import type { Reversible, RuleRow, SignalMeta, SignalState, SignalView } from './common'
-import { fail, num, ok, referenceOf } from './common'
+import type {
+  LossEntry,
+  ReverseProbe,
+  RuleRow,
+  SignalMeta,
+  SignalState,
+  SignalView,
+} from './common'
+import { classifyResidual, fail, num, ok, probeLoss, referenceOf, residualText } from './common'
 
 export type S7Kind = 'am' | 'fm'
 export type S7Detector = 'envelope' | 'coherent' | 'discriminator' | 'none'
@@ -33,7 +42,7 @@ export interface S7State extends SignalState {
   readonly detector: S7Detector | null
   readonly carrierTask: boolean
   readonly depthTask: boolean
-  readonly revAnswer: Reversible | null
+  readonly revProbe: ReverseProbe | null
 }
 
 export type S7Op =
@@ -42,7 +51,7 @@ export type S7Op =
   | { readonly kind: 'setKind'; readonly value: S7Kind }
   | { readonly kind: 'setBeta'; readonly value: number }
   | { readonly kind: 'setDetector'; readonly value: S7Detector }
-  | { readonly kind: 'reversibility'; readonly value: Reversible }
+  | { readonly kind: 'reverse' }
 
 export const S7_FS = 256
 export const S7_MESSAGE = 2
@@ -63,7 +72,7 @@ function makeState(): S7State {
     detector: null,
     carrierTask: false,
     depthTask: false,
-    revAnswer: null,
+    revProbe: null,
   }
 }
 
@@ -92,6 +101,53 @@ export function s7Recovered(state: S7State): number[] {
   return s7Envelope(state)
 }
 
+/**
+ * 逆回放实验：把已调波送回解调器，和原始消息逐点比。
+ *
+ * FM 的逆运算写在相位里：解析信号的瞬时相位减掉 2π·fc·t，再除以 β，就该
+ * 还原成消息；AM 的逆运算写在包络里：解析信号的幅度减 1，再除以 m。
+ * 常数偏置（起始相位、包络零点）对不上，先扣掉均值；剩下的偏差才是残差。
+ */
+export function s7Probe(state: S7State): ReverseProbe {
+  const wave = s7Wave(state)
+  const message = (n: number) => Math.sin(2 * Math.PI * S7_MESSAGE * (n / S7_FS))
+  let estimate: number[]
+  if (state.kind === 'fm') {
+    const phase = instantaneousPhase(wave)
+    estimate = phase.map(
+      (value, n) => (value - 2 * Math.PI * state.carrier * (n / S7_FS)) / state.beta,
+    )
+  } else {
+    const analytic = analyticSignal(wave)
+    estimate = analytic.re.map(
+      (re, n) => (Math.hypot(re, analytic.im[n] as number) - 1) / state.depth,
+    )
+  }
+
+  const lo = Math.floor(S7_SAMPLES / 4)
+  const hi = Math.ceil((S7_SAMPLES * 3) / 4)
+  let offset = 0
+  for (let n = lo; n < hi; n++) offset += (estimate[n] as number) - message(n)
+  offset /= hi - lo
+  let maxError = 0
+  for (let n = lo; n < hi; n++) {
+    maxError = Math.max(maxError, Math.abs((estimate[n] as number) - offset - message(n)))
+  }
+
+  return {
+    sent:
+      state.kind === 'fm'
+        ? `FM 波形（载波 ${state.carrier} Hz，β = ${state.beta}，${S7_SAMPLES} 点）`
+        : `AM 波形（载波 ${state.carrier} Hz，m = ${state.depth}，${S7_SAMPLES} 点）`,
+    back:
+      state.kind === 'fm'
+        ? '解析信号取瞬时相位，减 2π·fc·t 再除以 β'
+        : '解析信号取包络，减 1 再除以 m',
+    residual: `重建消息最大偏差 ${residualText(maxError)}（常数偏置已扣，真值幅度 1）`,
+    verdict: classifyResidual(maxError, 0.3, 0.05),
+  }
+}
+
 export const s7Modulation: Machine<S7State, S7Op, void> = {
   id: 'signal.modulation',
 
@@ -107,7 +163,7 @@ export const s7Modulation: Machine<S7State, S7Op, void> = {
       if (state.kind === 'am') return [{ kind: 'setKind' }]
       return [{ kind: 'setBeta' }, { kind: 'setDetector' }]
     }
-    return [{ kind: 'reversibility' }]
+    return [{ kind: 'reverse' }]
   },
 
   expected(state) {
@@ -123,7 +179,7 @@ export const s7Modulation: Machine<S7State, S7Op, void> = {
       if (state.beta !== 2) return { kind: 'setBeta', value: 2 }
       return { kind: 'setDetector', value: 'discriminator' }
     }
-    return { kind: 'reversibility', value: 'yes' }
+    return { kind: 'reverse' }
   },
 
   step(state, op) {
@@ -202,20 +258,8 @@ export const s7Modulation: Machine<S7State, S7Op, void> = {
       return fail(state, '这一关的 FM 检波用鉴频器')
     }
 
-    if (op.kind !== 'reversibility') return fail(state, '回答可逆性问题')
-    if (op.value === 'no') {
-      return fail(
-        state,
-        '理想信道下可以：知道载波频率、相位和调制参数，就能把消息解出来。不可逆的是有噪声的真实信道 —— 那是信噪比问题，不是表示问题。',
-      )
-    }
-    if (op.value === 'partial') {
-      return fail(
-        state,
-        '这里没有"丢掉一部分"的结构性损失：AM/FM 都是可逆的映射。真实系统里损失来自噪声和带宽，不来自调制本身。',
-      )
-    }
-    return ok({ ...state, revAnswer: op.value, finished: true })
+    if (op.kind !== 'reverse') return fail(state, '这一段只做一件事：跑逆回放')
+    return ok({ ...state, revProbe: s7Probe(state), finished: true })
   },
 
   status(state) {
@@ -236,7 +280,7 @@ export function describeS7(state: S7State): SignalView {
     { title: 'AM 调制', detail: '选载波、调调制度，把频谱搬上去' },
     { title: 'AM 解调', detail: '包络检波：一个二极管加一个电容' },
     { title: 'FM', detail: '消息写进瞬时频率，包络恒定' },
-    { title: '可逆性', detail: '调制本身可逆吗' },
+    { title: '逆回放', detail: '解调重建消息，和原消息逐点比' },
   ]
   const components = amComponents(state.carrier, S7_MESSAGE, state.depth)
   const bandwidth = state.kind === 'am' ? 2 * S7_MESSAGE : carsonBandwidth(state.beta, S7_MESSAGE)
@@ -250,7 +294,7 @@ export function describeS7(state: S7State): SignalView {
           ? (state.kind === 'fm' ? 0.33 : 0) +
             (state.beta === 2 ? 0.33 : 0) +
             (state.detector === 'discriminator' ? 0.34 : 0)
-          : state.revAnswer
+          : state.revProbe
             ? 1
             : 0
 
@@ -291,13 +335,13 @@ export function describeS7(state: S7State): SignalView {
   } else {
     rule.push(
       { label: '当前状态', value: `AM（m = 1）与 FM（β = 2）都走了一遍` },
-      { label: '本步输入', value: '判断：理想信道下，解调能还原消息吗' },
-      { label: '输出', value: '一个可逆性结论' },
-      { label: '状态怎么变', value: '结论写进信息账本' },
+      { label: '本步输入', value: '按下逆回放：把已调波送回解调器重建消息' },
+      { label: '输出', value: '重建消息与原消息的逐点残差' },
+      { label: '状态怎么变', value: '残差写进信息账本' },
     )
   }
 
-  const losses = [
+  const losses: LossEntry[] = [
     {
       domain: '频率',
       detail: `消息被搬到 ${state.carrier} Hz 附近：AM 占 ${num(bandwidth)} Hz，FM 占 ${num(carsonBandwidth(state.beta, S7_MESSAGE))} Hz`,
@@ -318,6 +362,7 @@ export function describeS7(state: S7State): SignalView {
       tone: 'partial' as const,
     },
   ]
+  if (state.revProbe) losses.push(probeLoss(state.revProbe))
 
   return {
     phase: state.phase,
@@ -327,12 +372,10 @@ export function describeS7(state: S7State): SignalView {
     progress: { done: Math.round((state.phase + sub) * 100) / 100, total: 4 },
     completed: state.finished,
     revReady: state.phase === 3,
-    revQuestion: '理想信道下，解调之后能还原消息吗？',
-    revAnswer: state.revAnswer,
-    revExplain:
-      state.revAnswer === 'yes'
-        ? `能。AM 的包络就是 1 + m·消息，FM 的瞬时频率偏移就是 β·消息；只要载波、调制度/β 已知，映射就是可逆的。真实系统里的损失来自噪声和带宽，不是调制本身。`
-        : '',
+    revProbe: state.revProbe,
+    revExplain: state.revProbe
+      ? '解调重建出来的消息和原消息逐点相同（残差在数值噪声量级）：AM 的包络就是 1 + m·消息，FM 的瞬时频率偏移就是 β·消息，只要载波与参数已知，两个映射都反得回去。真实系统里的损失来自噪声和带宽，不来自调制本身。'
+      : '机器会把当前已调波送回解调器：FM 取解析信号的瞬时相位减掉载波再除以 β，AM 取解析信号的包络减 1 再除以 m，再把结果和原消息逐点比。',
   }
 }
 

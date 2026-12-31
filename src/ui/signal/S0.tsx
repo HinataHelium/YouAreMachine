@@ -272,8 +272,8 @@ function FinalStage({ level }: { level: SignalDriver<S0State, S0Op> }) {
         yLabel="x(t)"
       />
       <p className="hint">
-        上面两种表示都不是原信号：点表示是"抽样"，谐波表示是"截断"。可逆性判断在下面 ——
-        先想清楚你保留了哪一层、放弃了哪一层。
+        上面两种表示都不是原信号：点表示是"抽样"，谐波表示是"截断"。逆回放在下面 ——
+        让它自己量：插值曲线偏离原曲线多少。
       </p>
     </div>
   )

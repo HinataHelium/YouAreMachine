@@ -11,14 +11,15 @@ import { firOutput } from '../src/domains/dsp'
 const SEED = 's4-test'
 
 describe('S4 · 滤波器', () => {
-  it('自动通关：FIR 6 点、IIR 5 点、调系数、可逆性', () => {
+  it('自动通关：FIR 6 点、IIR 5 点、调系数、逆回放实验', () => {
     const run = runToEnd(s4Filter, s4Filter.init(SEED, ASSIST_GUIDED))
     expect(run.ok).toBe(true)
     const end = run.states[run.states.length - 1]
     expect(end?.firOutputs).toHaveLength(S4_FIR_OUTPUTS)
     expect(end?.iirOutputs).toHaveLength(S4_IIR_OUTPUTS)
     expect(end?.b).toEqual([1, 2, 1])
-    expect(end?.revAnswer).toBe('no')
+    expect(end?.revProbe?.verdict).toBe('no')
+    expect(end?.revProbe?.residual).toContain('|B|')
     expect(end?.finished).toBe(true)
   })
 

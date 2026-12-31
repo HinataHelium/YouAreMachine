@@ -6,7 +6,7 @@ import { aliasFrequency } from '../src/domains/dsp'
 const SEED = 's1-test'
 
 describe('S1 · 采样与混叠', () => {
-  it('自动通关：采样、测频、抗混叠、复采、可逆性', () => {
+  it('自动通关：采样、测频、抗混叠、复采、逆回放实验', () => {
     const run = runToEnd(s1Sampling, s1Sampling.init(SEED, ASSIST_GUIDED))
     expect(run.ok).toBe(true)
     const end = run.states[run.states.length - 1]
@@ -14,7 +14,8 @@ describe('S1 · 采样与混叠', () => {
     expect(end?.cutoff).toBe(4)
     expect(end?.samples).toHaveLength(S1_SAMPLES)
     expect(end?.guess).toBe(aliasFrequency(13, 10))
-    expect(end?.revAnswer).toBe('no')
+    expect(end?.revProbe?.verdict).toBe('no')
+    expect(end?.revProbe?.residual).toContain('最大偏差')
     expect(end?.finished).toBe(true)
   })
 
@@ -40,15 +41,18 @@ describe('S1 · 采样与混叠', () => {
     }
   })
 
-  it('选"能分辨"会被拒绝', () => {
+  it('分离实验：单音与双音两套模型的残差都在噪声量级，量出"分不开"', () => {
     const run = runToEnd(s1Sampling, s1Sampling.init(SEED, ASSIST_GUIDED))
-    const index = run.ops.findIndex((op) => op.kind === 'claim')
+    const index = run.ops.findIndex((op) => op.kind === 'demix')
     const state = run.states[index]
-    if (!state) throw new Error('no claim state')
-    const wrong = s1Sampling.step(state, { kind: 'claim', canSeparate: true })
-    expect(wrong.ok).toBe(false)
-    if (wrong.ok) throw new Error('should fail')
-    expect(wrong.misstep.message).toContain('信息真的丢了')
+    if (!state) throw new Error('no demix state')
+    const probed = s1Sampling.step(state, { kind: 'demix' })
+    if (!probed.ok) throw new Error('demix failed')
+    expect(probed.state.demixProbe?.verdict).toBe('no')
+    expect(probed.state.demixProbe?.residual).toContain('单音残差')
+    // 没测频率就想跑实验，会被拦住
+    const tooEarly = s1Sampling.step({ ...state, guess: null }, { kind: 'demix' })
+    expect(tooEarly.ok).toBe(false)
   })
 
   it('截止 2 Hz 会连有用信号一起滤掉', () => {
@@ -75,9 +79,9 @@ describe('S1 · 采样与混叠', () => {
     expect(state.phase).toBe(1)
     const guessed = s1Sampling.step(state, { kind: 'guess', freq: aliasFrequency(13, 4) })
     if (!guessed.ok) throw new Error('guess')
-    const claim = s1Sampling.step(guessed.state, { kind: 'claim', canSeparate: false })
-    if (!claim.ok) throw new Error('claim')
-    const blocked = s1Sampling.step(claim.state, { kind: 'filter', cutoff: 4 })
+    const demixed = s1Sampling.step(guessed.state, { kind: 'demix' })
+    if (!demixed.ok) throw new Error('demix')
+    const blocked = s1Sampling.step(demixed.state, { kind: 'filter', cutoff: 4 })
     expect(blocked.ok).toBe(false)
     if (blocked.ok) throw new Error('should fail')
     expect(blocked.misstep.message).toContain('10 Hz')

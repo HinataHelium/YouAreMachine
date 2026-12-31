@@ -6,14 +6,15 @@ import { quantizationErrorLsb, quantizeCode } from '../src/domains/dsp'
 const SEED = 's2-test'
 
 describe('S2 · 量化与编码', () => {
-  it('自动通关：4 个 3 bit 样本 + 1 个 2 bit 样本 + 可逆性', () => {
+  it('自动通关：4 个 3 bit 样本 + 1 个 2 bit 样本 + 逆回放实验', () => {
     const run = runToEnd(s2Quantize, s2Quantize.init(SEED, ASSIST_GUIDED))
     expect(run.ok).toBe(true)
     const end = run.states[run.states.length - 1]
     expect(end?.committed).toHaveLength(5)
     expect(end?.committed.filter((item) => item.bits === 3)).toHaveLength(4)
     expect(end?.committed.filter((item) => item.bits === S2_REDUCED_BITS)).toHaveLength(1)
-    expect(end?.revAnswer).toBe('no')
+    expect(end?.revProbe?.verdict).toBe('no')
+    expect(end?.revProbe?.residual).toContain('最大误差')
     expect(end?.finished).toBe(true)
   })
 

@@ -2,6 +2,7 @@ import { renderToString } from 'react-dom/server'
 import { describe, expect, it } from 'vitest'
 import App from '../src/App'
 import type { SignalState } from '../src/chapters/signal/common'
+import { s0Continuous } from '../src/chapters/signal/s0-continuous'
 import { s2Quantize } from '../src/chapters/signal/s2-quantize'
 import { s3Convolution } from '../src/chapters/signal/s3-convolution'
 import { s4Filter } from '../src/chapters/signal/s4-filter'
@@ -288,6 +289,29 @@ describe('界面渲染', () => {
       expect(count(html, 'sig-scope-button')).toBe(1)
     } finally {
       restoreS8Peak()
+    }
+  })
+
+  it('信号关卡最后一段是逆回放，不是三选一的可逆性问答', () => {
+    const restoreReady = withSignalState(s0Continuous, (state) => state.phase === 3)
+    try {
+      const html = plain(renderToString(<S0Level onExit={() => {}} />))
+      expect(html).toContain('把输出送回输入，跑一遍逆运算')
+      expect(html).toContain('逆回放')
+      expect(html).not.toContain('能，精确重建')
+      expect(html).not.toContain('部分能')
+    } finally {
+      restoreReady()
+    }
+
+    const restoreProbed = withSignalState(s0Continuous, (state) => state.finished)
+    try {
+      const html = plain(renderToString(<S0Level onExit={() => {}} />))
+      expect(html).toContain('逆回放实测')
+      expect(html).toContain('不可逆')
+      expect(html).toContain('残差')
+    } finally {
+      restoreProbed()
     }
   })
 
