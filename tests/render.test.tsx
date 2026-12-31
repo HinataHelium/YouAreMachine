@@ -32,6 +32,7 @@ import {
   P3Level,
   P4Level,
 } from '../src/ui/LabLevels'
+import { N0Level, N1Level, N2Level, N3Level, N4Level } from '../src/ui/NetLevels'
 import { LevelNavContext } from '../src/ui/nav'
 import {
   S0Level,
@@ -271,6 +272,38 @@ describe('界面渲染', () => {
     expect(v4).toContain('能量 E[k]')
   })
 
+  it('N0–N4：网络世界五关都能渲染，第一屏就是要手写的字段', () => {
+    const n0 = plain(renderToString(<N0Level onExit={() => {}} />))
+    expect(n0).toContain('网络世界 · N0')
+    expect(n0).toContain('三次握手')
+    expect(n0).toContain('你是一台 TCP 端点')
+    expect(n0).toContain('第 1 / 4 段')
+    expect(n0).toContain('flags（2 位十六进制）')
+
+    const n1 = plain(renderToString(<N1Level onExit={() => {}} />))
+    expect(n1).toContain('四次挥手')
+    expect(n1).toContain('你是一台要关闭全双工连接的主机')
+    expect(n1).toContain('第 1 / 5 段')
+
+    const n2 = plain(renderToString(<N2Level onExit={() => {}} />))
+    expect(n2).toContain('TLS 1.3')
+    expect(n2).toContain('你是一台 TLS 客户端')
+    expect(n2).toContain('写 ClientHello 记录头（5 字节）')
+    expect(n2).toContain('显示下标')
+    expect(n2).toContain('16 0303')
+
+    const n3 = plain(renderToString(<N3Level onExit={() => {}} />))
+    expect(n3).toContain('事件循环')
+    expect(n3).toContain('你是一台 JS 引擎的调度器')
+    expect(n3).toContain('已输出 0 /')
+
+    const n4 = plain(renderToString(<N4Level onExit={() => {}} />))
+    expect(n4).toContain('渲染流水线')
+    expect(n4).toContain('你是一台浏览器渲染引擎')
+    expect(n4).toContain('级联：算 5 条规则的特异性')
+    expect(n4).toContain('胜出规则序号')
+  })
+
   it('信号关卡的后半段（编码、相关、调系数、蝶形、倒谱、综合链）也能渲染', () => {
     const restoreS2 = withSignalState(s2Quantize, (state) => state.phase === 1)
     try {
@@ -485,7 +518,8 @@ describe('界面渲染', () => {
 
     expect(nextScreenOf('a0')).toEqual({ screen: 'a1', label: 'A1 GF(2⁸) 实验室' })
     expect(nextScreenOf('s8')).toEqual({ screen: 'v0', label: 'V0 谐波与基频' })
-    expect(nextScreenOf('v4')).toBeNull()
+    expect(nextScreenOf('v4')).toEqual({ screen: 'n0', label: 'N0 三次握手' })
+    expect(nextScreenOf('n4')).toBeNull()
   })
 })
 

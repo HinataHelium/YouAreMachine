@@ -16,6 +16,8 @@ export interface LabMeta {
   readonly role: string
   readonly intro: string
   readonly minutes: number
+  /** 外壳左上角的板块名，默认"机器执行"；网络世界写"网络世界" */
+  readonly series?: string
 }
 
 export interface PhaseInfo {

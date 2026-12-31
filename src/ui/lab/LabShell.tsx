@@ -33,7 +33,9 @@ export function LabShell<S extends LabState, O extends Op>({
     <section className="level sig-shell lab-shell">
       <header className="level-head">
         <div>
-          <p className="eyebrow">机器执行 · {meta.code}</p>
+          <p className="eyebrow">
+            {meta.series ?? '机器执行'} · {meta.code}
+          </p>
           <h2>{meta.title}</h2>
           <p className="sig-role">{meta.role}</p>
           <p className="hint">{meta.intro}</p>

@@ -23,6 +23,7 @@ import {
   P3Level,
   P4Level,
 } from './ui/LabLevels'
+import { N0Level, N1Level, N2Level, N3Level, N4Level } from './ui/NetLevels'
 import { type LevelNav, LevelNavContext } from './ui/nav'
 import {
   S0Level,
@@ -73,6 +74,11 @@ type Screen =
   | 'v2'
   | 'v3'
   | 'v4'
+  | 'n0'
+  | 'n1'
+  | 'n2'
+  | 'n3'
+  | 'n4'
 
 const LEVEL_SCREENS = [
   'a0',
@@ -109,6 +115,11 @@ const LEVEL_SCREENS = [
   'v2',
   'v3',
   'v4',
+  'n0',
+  'n1',
+  'n2',
+  'n3',
+  'n4',
 ] as const
 
 export function nextScreenOf(screen: Screen): { screen: Screen; label: string } | null {
@@ -172,6 +183,11 @@ export default function App() {
         {screen === 'v2' ? <V2Level onExit={() => setScreen('home')} /> : null}
         {screen === 'v3' ? <V3Level onExit={() => setScreen('home')} /> : null}
         {screen === 'v4' ? <V4Level onExit={() => setScreen('home')} /> : null}
+        {screen === 'n0' ? <N0Level onExit={() => setScreen('home')} /> : null}
+        {screen === 'n1' ? <N1Level onExit={() => setScreen('home')} /> : null}
+        {screen === 'n2' ? <N2Level onExit={() => setScreen('home')} /> : null}
+        {screen === 'n3' ? <N3Level onExit={() => setScreen('home')} /> : null}
+        {screen === 'n4' ? <N4Level onExit={() => setScreen('home')} /> : null}
       </main>
     </LevelNavContext.Provider>
   )

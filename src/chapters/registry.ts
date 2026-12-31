@@ -5,6 +5,7 @@
  * ready 为 true 才可点；其余是"留坑"，只在规划区里露个名字。
  */
 
+import { NET_LEVELS } from './net'
 import { SIGNAL_LEVELS } from './signal'
 import { SPEECH_LEVELS } from './speech'
 
@@ -297,51 +298,15 @@ export const LEVELS: readonly LevelEntry[] = [
   },
 
   // ---- 网络世界 ----
-  {
-    id: 'n0',
-    board: 'net',
-    code: 'N0',
-    title: '三次握手',
-    tagline: 'flag 与 seq 由你决定',
-    minutes: 10,
-    ready: false,
-  },
-  {
-    id: 'n1',
-    board: 'net',
-    code: 'N1',
-    title: '四次挥手',
-    tagline: '半关闭与 TIME_WAIT',
-    minutes: 10,
-    ready: false,
-  },
-  {
-    id: 'n2',
-    board: 'net',
-    code: 'N2',
-    title: 'TLS 1.3',
-    tagline: '证书链与密钥派生',
-    minutes: 20,
-    ready: false,
-  },
-  {
-    id: 'n3',
-    board: 'net',
-    code: 'N3',
-    title: '事件循环',
-    tagline: '微任务还是宏任务，你说了算',
-    minutes: 12,
-    ready: false,
-  },
-  {
-    id: 'n4',
-    board: 'net',
-    code: 'N4',
-    title: '渲染流水线',
-    tagline: '布局、绘制、合成',
-    minutes: 15,
-    ready: false,
-  },
+  ...NET_LEVELS.map((level) => ({
+    id: level.id,
+    board: 'net' as const,
+    code: level.code,
+    title: level.title,
+    tagline: level.role,
+    minutes: level.minutes,
+    ready: true,
+  })),
 
   // ---- 系统底层 ----
   {
