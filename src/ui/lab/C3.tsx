@@ -36,8 +36,8 @@ export function C3Level({ onExit }: { onExit: () => void }) {
             {state.cursor < 16
               ? `c${slot} ← afterRounds[${slot}] + initial[${slot}]`
               : state.inverseOfRounds === null
-                ? '执行无 feedforward 的 20 轮倒推'
-                : '执行带 feedforward 的 20 轮倒推'}
+                ? '授权机器代做：无 feedforward 的 20 轮倒推'
+                : '授权机器代做：带 feedforward 的 20 轮倒推'}
           </h3>
         </div>
 
@@ -71,7 +71,7 @@ export function C3Level({ onExit }: { onExit: () => void }) {
                 className="btn btn-primary"
                 onClick={() => level.run({ kind: 'invertRounds' })}
               >
-                倒推 afterRounds（inverseDoubleRound × 10）
+                倒推 afterRounds（10 个逆双轮，机器规模，记 1 次代做）
               </button>
             ) : (
               <button
@@ -80,7 +80,7 @@ export function C3Level({ onExit }: { onExit: () => void }) {
                 disabled={state.finished}
                 onClick={() => level.run({ kind: 'invertBlock' })}
               >
-                倒推 block（inverseDoubleRound × 10）
+                倒推 block（10 个逆双轮，机器规模，记 1 次代做）
               </button>
             )}
           </div>

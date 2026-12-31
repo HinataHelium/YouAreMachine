@@ -3308,6 +3308,25 @@ button.sig-delay-cell:hover:not(:disabled) {
   line-height: 1.5;
 }
 
+.sig-sin-table {
+  margin: 6px 0 10px;
+  font-size: 12px;
+  color: var(--ink-dim);
+}
+
+.sig-sin-table summary {
+  cursor: pointer;
+}
+
+.sig-sin-table .sig-sin-grid {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 2px 10px;
+  margin-top: 6px;
+  font-family: var(--mono, ui-monospace, monospace);
+  color: var(--ink);
+}
+
 .sig-rule-card dl {
   margin: 0;
   display: flex;

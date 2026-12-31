@@ -413,6 +413,16 @@ describe('界面渲染', () => {
     expect(a5).not.toContain('sbox-hit')
   })
 
+  it('信号章：S1 采样要手填（带 18° 正弦表），S8 阶段标明授权机器代做', () => {
+    const s1 = plain(renderToString(<S1Level onExit={() => {}} />))
+    expect(s1).toContain('18° 正弦表')
+    expect(s1).toContain('开关闭合，记录')
+    expect(s1).not.toContain('拟合残差')
+
+    const s8 = plain(renderToString(<S8Level onExit={() => {}} />))
+    expect(s8).toContain('授权机器采样 64 点（记 1 次代做）')
+  })
+
   it('通关复盘带「回主页」和「下一关」，下一关由 App 的关卡顺序算出来', () => {
     const html = plain(
       renderToString(

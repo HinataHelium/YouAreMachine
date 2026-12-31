@@ -249,7 +249,12 @@ export const s3Convolution: Machine<S3State, S3Op, void> = {
     }
 
     if (op.kind !== 'reverse') return fail(state, '这一段只做一件事：跑逆回放')
-    return ok({ ...state, revProbe: s3Probe(state), finished: true })
+    return ok({
+      ...state,
+      revProbe: s3Probe(state),
+      finished: true,
+      delegated: (state.delegated ?? 0) + 1,
+    })
   },
 
   status(state) {

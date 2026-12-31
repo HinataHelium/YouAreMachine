@@ -34,6 +34,7 @@ export function SignalShell<S extends SignalState, O extends Op>({
   readonly footer?: ReactNode
 }) {
   const view: SignalView = level.view
+  const delegated = level.state.delegated ?? 0
   const percent = Math.max(
     0,
     Math.min(100, Math.round((view.progress.done / Math.max(1, view.progress.total)) * 100)),
@@ -84,6 +85,7 @@ export function SignalShell<S extends SignalState, O extends Op>({
           </div>
           <span className="sig-badge">
             错误 {level.state.mistakes} · 操作 {level.steps}
+            {delegated > 0 ? ` · 代做 ${delegated}` : ''}
           </span>
         </div>
       </header>
@@ -115,6 +117,7 @@ export function SignalShell<S extends SignalState, O extends Op>({
                 { label: '角色', value: meta.role },
                 { label: '阶段', value: `${view.phases.length} 段全部走完` },
                 { label: '操作次数', value: String(level.steps) },
+                { label: '机器代做', value: `${delegated} 步` },
                 { label: '错误次数', value: String(level.state.mistakes) },
                 { label: 'seed', value: level.seed },
               ]}
@@ -170,13 +173,16 @@ function ReverseBench<S extends SignalState, O extends Op>({
         <h3>把输出送回输入，跑一遍逆运算</h3>
       </div>
       <p className="hint">{view.revExplain}</p>
+      <p className="hint">
+        逆回放是机器规模的运算（逐点插值/重建 + 残差），不是手算 —— 点下去记为 1 次「机器代做」。
+      </p>
       <div className="op-row">
         <button
           type="button"
           className="btn"
           onClick={() => level.run({ kind: 'reverse' } as unknown as O)}
         >
-          逆回放
+          逆回放 · 授权机器跑逆运算（记 1 次代做）
         </button>
       </div>
     </div>

@@ -131,7 +131,7 @@ function SampleStage({
           className="btn btn-primary"
           onClick={() => level.run({ kind: 'sample' })}
         >
-          采样 {S8_N} 点
+          授权机器采样 {S8_N} 点（记 1 次代做）
         </button>
         <span className="badge">目标：64 Hz（64 点正好 1 秒）</span>
       </div>
@@ -196,13 +196,10 @@ function QuantizeStage({
         onPick={(value) => level.run({ kind: 'setBits', value })}
       />
       <div className="op-row">
-        <button
-          type="button"
-          className="btn btn-primary"
-          onClick={() => level.run({ kind: 'quantize' })}
-        >
-          量化
-        </button>
+        <QuantizeCodeInput
+          onSubmit={(value) => level.run({ kind: 'quantize', value })}
+          disabled={state.bits !== S8_BITS}
+        />
         <span className="badge">目标：6 bit（64 档）；LSB = {num(1 / 2 ** state.bits, 4)}</span>
       </div>
       {state.quantized && state.bits !== S8_BITS ? (
@@ -211,6 +208,45 @@ function QuantizeStage({
         </p>
       ) : null}
     </>
+  )
+}
+
+function QuantizeCodeInput({
+  onSubmit,
+  disabled,
+}: {
+  readonly onSubmit: (value: number) => void
+  readonly disabled?: boolean
+}) {
+  const [text, setText] = useState('')
+  const parsed = Number.parseInt(text, 10)
+  const ready = Number.isInteger(parsed) && parsed >= 0 && parsed < 64
+  return (
+    <form
+      className="lab-hex-form"
+      onSubmit={(event) => {
+        event.preventDefault()
+        if (!ready || disabled) return
+        onSubmit(parsed)
+        setText('')
+      }}
+    >
+      <label className="hex-field">
+        <span>第 0 个采样值的码（自己算：⌊(0.5 + x[0]) · 64⌋）</span>
+        <input
+          className="hex-input hex-input-wide"
+          value={text}
+          placeholder="0–63"
+          spellCheck={false}
+          inputMode="numeric"
+          disabled={disabled}
+          onChange={(event) => setText(event.target.value.replace(/[^0-9]/g, '').slice(0, 2))}
+        />
+      </label>
+      <button type="submit" className="btn btn-primary" disabled={!ready || disabled}>
+        量化（其余 63 个码机器代做，记 1 次）
+      </button>
+    </form>
   )
 }
 
@@ -253,7 +289,7 @@ function FilterStage({
           className="btn btn-primary"
           onClick={() => level.run({ kind: 'filter' })}
         >
-          滤波
+          授权机器滤波（64 点 FFT + 逐频点衰减 + IFFT，记 1 次代做）
         </button>
         <span className="badge">目标：20 Hz（高于 8 Hz，低于 Nyquist 32 Hz）</span>
       </div>
@@ -295,7 +331,7 @@ function TransformStage({
             )
           }
         >
-          {labels[index]} →
+          {labels[index]} · 授权机器代做（记 1 次）
         </button>
         <span className="badge">
           当前：{index === 0 ? '滤波后的离散序列' : labels[index - 1]} 之后

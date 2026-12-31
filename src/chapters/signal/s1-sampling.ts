@@ -47,7 +47,7 @@ export interface S1State extends SignalState {
 
 export type S1Op =
   | { readonly kind: 'setRate'; readonly fs: number }
-  | { readonly kind: 'tick' }
+  | { readonly kind: 'tick'; readonly value?: number }
   | { readonly kind: 'guess'; readonly freq: number }
   | { readonly kind: 'demix' }
   | { readonly kind: 'filter'; readonly cutoff: number | null }
@@ -56,6 +56,8 @@ export type S1Op =
 export const S1_RATES = [4, 5, 10] as const
 export const S1_CUTOFFS = [2, 4, 14] as const
 export const S1_SAMPLES = 10
+/** 采样值容差：查 18° 正弦表时表值只保留 3 位小数，留 0.02 给四舍五入 */
+export const S1_SAMPLE_TOLERANCE = 0.02
 
 export function s1SignalAt(state: S1State, t: number): number {
   const desired = state.amp1 * Math.sin(2 * Math.PI * state.f1 * t)
@@ -192,7 +194,8 @@ export function s1Probe(state: S1State): ReverseProbe {
 
 function makeState(seed: string): S1State {
   const rng = new Rng(`s1:${seed}`)
-  const phase2 = Math.round((rng.nextRange(0, 9) / 10) * Math.PI * 10) / 10
+  // 相位取 36° 的整数倍：两个正弦的角度就都落在 18° 表的格子上，能手算
+  const phase2 = (rng.nextInt(10) * Math.PI) / 5
   return {
     phase: 0,
     mistakes: 0,
@@ -219,6 +222,25 @@ function tick(state: S1State): S1State {
   return { ...state, samples: [...state.samples, sample] }
 }
 
+/**
+ * 校验玩家手填的采样值。
+ *
+ * 角度给出来（玩家不用再去推 2πft + φ 的度数），sin 值和乘加必须自己来：
+ * 18° 正弦表在界面上，表值保留 3 位小数，所以留 S1_SAMPLE_TOLERANCE 的容差。
+ */
+function sampleError(state: S1State, value: number | undefined): string | null {
+  const index = state.samples.length
+  const t = index / state.fs
+  const exact = s1SignalAt(state, t)
+  if (value === undefined || !Number.isFinite(value)) {
+    return `第 ${index + 1} 个点（t = ${num(t, 2)} s）：填这一拍抓到的瞬时值，自己代 x(t) = 0.6·sin(2π·3t) + 0.4·sin(2π·13t + φ)。`
+  }
+  if (Math.abs(value - exact) <= S1_SAMPLE_TOLERANCE) return null
+  const angle1 = (((360 * state.f1 * t) % 360) + 360) % 360
+  const angle2 = (((360 * state.f2 * t + (state.phase2 * 180) / Math.PI) % 360) + 360) % 360
+  return `t = ${num(t, 2)} s 这一拍：第一个正弦的角度是 ${num(angle1, 0)}°，第二个是 ${num(angle2, 0)}°。查 18° 正弦表取 sin 值，再算 0.6·sin₁ + 0.4·sin₂ —— 你填的 ${num(value, 3)} 不对（容差 ${S1_SAMPLE_TOLERANCE}）。`
+}
+
 export const s1Sampling: Machine<S1State, S1Op, void> = {
   id: 'signal.sampling',
 
@@ -240,7 +262,7 @@ export const s1Sampling: Machine<S1State, S1Op, void> = {
     if (state.finished) return null
     if (state.phase === 0) {
       if (state.samples.length >= S1_SAMPLES) return null
-      return { kind: 'tick' }
+      return { kind: 'tick', value: s1SignalAt(state, state.samples.length / state.fs) }
     }
     if (state.phase === 1) {
       if (state.guess === null) return { kind: 'guess', freq: s1Apparent(state) }
@@ -250,7 +272,9 @@ export const s1Sampling: Machine<S1State, S1Op, void> = {
       if (state.fs < 2 * state.f1) return { kind: 'setRate', fs: 10 }
       return { kind: 'filter', cutoff: 4 }
     }
-    if (state.samples.length < S1_SAMPLES) return { kind: 'tick' }
+    if (state.samples.length < S1_SAMPLES) {
+      return { kind: 'tick', value: s1SignalAt(state, state.samples.length / state.fs) }
+    }
     return { kind: 'reverse' }
   },
 
@@ -277,6 +301,8 @@ export const s1Sampling: Machine<S1State, S1Op, void> = {
       if (state.samples.length >= S1_SAMPLES) {
         return fail(state, '这一轮已经抓了 10 个点，先做诊断')
       }
+      const message = sampleError(state, op.value)
+      if (message) return fail(state, message, state.samples.length)
       const next = tick(state)
       return ok(next.samples.length >= S1_SAMPLES ? { ...next, phase: 1 } : next)
     }
@@ -284,22 +310,27 @@ export const s1Sampling: Machine<S1State, S1Op, void> = {
     if (state.phase === 1) {
       if (op.kind === 'guess') {
         if (state.guess !== null) return fail(state, '已经测过一次了')
-        if (!s1Candidates(state).includes(op.freq)) {
-          return fail(state, '这个频率不在候选里')
+        if (!Number.isFinite(op.freq) || op.freq <= 0) {
+          return fail(state, '要填一个正的表观频率（Hz）')
         }
         const apparent = s1Apparent(state)
-        if (op.freq !== apparent) {
+        if (Math.abs(op.freq - apparent) > 1e-6) {
           const residual = s1Residual(state, op.freq)
           return fail(
             state,
-            `${op.freq} Hz 的正弦穿不过这些点：残差 ${num(residual, 3)}。表观频率是 ${apparent} Hz —— 你先把点画出来，看它们多久重复一次。`,
+            `${num(op.freq, 3)} Hz 的正弦穿不过这些点（残差 ${num(residual, 3)}）。数一数竖条隔几个采样点重复一次，用重复周期 T 算 1/T。`,
           )
         }
         return ok({ ...state, guess: op.freq })
       }
       if (op.kind !== 'demix') return fail(state, '先测频率，再跑分离实验')
       if (state.guess === null) return fail(state, '先测出表观频率，再做分离实验')
-      return ok({ ...state, demixProbe: s1Demix(state), phase: 2 })
+      return ok({
+        ...state,
+        demixProbe: s1Demix(state),
+        phase: 2,
+        delegated: (state.delegated ?? 0) + 1,
+      })
     }
 
     if (state.phase === 2) {
@@ -341,12 +372,19 @@ export const s1Sampling: Machine<S1State, S1Op, void> = {
     // phase 3 · 复采
     if (op.kind === 'tick') {
       if (state.samples.length >= S1_SAMPLES) return fail(state, '这一轮已经采完了')
+      const message = sampleError(state, op.value)
+      if (message) return fail(state, message, state.samples.length)
       const next = tick(state)
       return ok(next)
     }
     if (op.kind !== 'reverse') return fail(state, '先复采 10 个点，再做逆回放')
     if (state.samples.length < S1_SAMPLES) return fail(state, '先把 10 个点采完')
-    return ok({ ...state, revProbe: s1Probe(state), finished: true })
+    return ok({
+      ...state,
+      revProbe: s1Probe(state),
+      finished: true,
+      delegated: (state.delegated ?? 0) + 1,
+    })
   },
 
   status(state) {
@@ -392,8 +430,8 @@ export function describeS1(state: S1State): SignalView {
         label: '当前状态',
         value: `采样率 ${state.fs} Hz；两个音：${state.f1} Hz 有用 + ${state.f2} Hz 干扰；已抓 ${state.samples.length}/10 点`,
       },
-      { label: '本步输入', value: '按一下开关，闭合一次（t = n / fs）' },
-      { label: '输出', value: '一个瞬时值，画成一条竖线' },
+      { label: '本步输入', value: '手填这一拍的瞬时值 x(n/fs)：查 18° 正弦表、乘幅度、相加' },
+      { label: '输出', value: '机器按容差核对（0.02）后，把精确值画成一条竖线' },
       { label: '状态怎么变', value: '时钟往前走一格；点只记录在离散时刻上' },
     )
   } else if (state.phase === 1) {
@@ -403,8 +441,8 @@ export function describeS1(state: S1State): SignalView {
         label: '本步输入',
         value:
           state.guess === null
-            ? '从候选里选出能穿过这些点的频率'
-            : '按下分离实验：用单音 / 双音两套模型拟合同一批点',
+            ? '从竖条的重复间隔 T 算出表观频率 1/T（Hz），自己填'
+            : '授权机器做分离实验：单音 / 双音两套模型各做一次最小二乘拟合（记 1 次代做）',
       },
       {
         label: '输出',
@@ -434,8 +472,8 @@ export function describeS1(state: S1State): SignalView {
         label: '当前状态',
         value: `截止 ${state.cutoff} Hz，采样率 ${state.fs} Hz；已复采 ${state.samples.length}/10 点`,
       },
-      { label: '本步输入', value: '再次闭合开关，抓干净的瞬时值' },
-      { label: '输出', value: '和滤波前的点并排对比' },
+      { label: '本步输入', value: '再次手填每拍抓到的瞬时值（滤波后只剩一个 3 Hz 正弦）' },
+      { label: '输出', value: '机器按容差核对，并和滤波前的点并排对比' },
       { label: '状态怎么变', value: '抗混叠发生在采样之前；采样之后的任何处理都救不回来' },
     )
   }

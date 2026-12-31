@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { S1_SAMPLES, s1Apparent, s1Sampling } from '../src/chapters/signal/s1-sampling'
+import { S1_SAMPLES, s1Apparent, s1Sampling, s1SignalAt } from '../src/chapters/signal/s1-sampling'
 import { ASSIST_GUIDED, runToEnd } from '../src/core/machine'
 import { aliasFrequency } from '../src/domains/dsp'
 
@@ -66,13 +66,64 @@ describe('S1 · 采样与混叠', () => {
     expect(wrong.misstep.message).toContain('有用信号')
   })
 
+  it('分离实验要显式授权机器代做，并记进 delegated', () => {
+    const run = runToEnd(s1Sampling, s1Sampling.init(SEED, ASSIST_GUIDED))
+    const end = run.states[run.states.length - 1]
+    // 分离实验 1 次 + 尾部逆回放 1 次
+    expect(end?.delegated).toBe(2)
+  })
+
+  it('采样值必须手填：不填或填错都被拒，且报错不直接给出结果', () => {
+    const state = s1Sampling.init(SEED, ASSIST_GUIDED)
+    const missing = s1Sampling.step(state, { kind: 'tick' })
+    expect(missing.ok).toBe(false)
+
+    const exact = s1SignalAt(state, 0)
+    const wrong = s1Sampling.step(state, { kind: 'tick', value: exact + 0.2 })
+    expect(wrong.ok).toBe(false)
+    if (!wrong.ok) {
+      expect(wrong.state.samples).toHaveLength(0)
+      expect(wrong.state.mistakes).toBe(1)
+      expect(wrong.misstep.message).not.toContain(exact.toFixed(3))
+    }
+
+    const accepted = s1Sampling.step(state, {
+      kind: 'tick',
+      value: Math.round(exact * 1000) / 1000,
+    })
+    expect(accepted.ok).toBe(true)
+    if (accepted.ok) {
+      // 记录用的是精确值，不是玩家填的近似值
+      expect(accepted.state.samples[0]?.value).toBe(exact)
+    }
+  })
+
+  it('测频要自己填：填错被拒，且不把表观频率说出来', () => {
+    let state = s1Sampling.init(SEED, ASSIST_GUIDED)
+    for (let i = 0; i < S1_SAMPLES; i++) {
+      const value = s1SignalAt(state, state.samples.length / state.fs)
+      const next = s1Sampling.step(state, { kind: 'tick', value })
+      if (!next.ok) throw new Error(next.misstep.message)
+      state = next.state
+    }
+    const wrong = s1Sampling.step(state, { kind: 'guess', freq: 7 })
+    expect(wrong.ok).toBe(false)
+    if (!wrong.ok) {
+      expect(wrong.state.guess).toBeNull()
+      expect(wrong.misstep.message).not.toContain('3 Hz')
+    }
+    const right = s1Sampling.step(state, { kind: 'guess', freq: aliasFrequency(13, 10) })
+    expect(right.ok).toBe(true)
+  })
+
   it('低采样率时先要求把时钟提回 10 Hz', () => {
     let state = s1Sampling.init(SEED, ASSIST_GUIDED)
     const low = s1Sampling.step(state, { kind: 'setRate', fs: 4 })
     if (!low.ok) throw new Error('set rate')
     state = low.state
     for (let i = 0; i < S1_SAMPLES; i++) {
-      const next = s1Sampling.step(state, { kind: 'tick' })
+      const value = s1SignalAt(state, state.samples.length / state.fs)
+      const next = s1Sampling.step(state, { kind: 'tick', value })
       if (!next.ok) throw new Error('tick')
       state = next.state
     }

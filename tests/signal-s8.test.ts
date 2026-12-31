@@ -86,6 +86,30 @@ describe('S8 · 综合信号链', () => {
     expect(wrong.misstep.message).toContain('fs / quefrency')
   })
 
+  it('量化码要玩家手算第一个（6 bit 下 0.7 → 44），其余 63 个靠授权机器代做', () => {
+    const run = runToEnd(s8Chain, s8Chain.init(SEED, ASSIST_GUIDED))
+    const index = run.ops.findIndex((op) => op.kind === 'quantize')
+    const state = run.states[index]
+    if (!state) throw new Error('no quantize state')
+    const missing = s8Chain.step(state, { kind: 'quantize' })
+    expect(missing.ok).toBe(false)
+    const wrong = s8Chain.step(state, { kind: 'quantize', value: 45 })
+    expect(wrong.ok).toBe(false)
+    if (!wrong.ok) {
+      expect(wrong.state.quantized).toBe(false)
+      expect(wrong.misstep.message).not.toContain('44')
+    }
+    const right = s8Chain.step(state, { kind: 'quantize', value: 44 })
+    expect(right.ok).toBe(true)
+    if (right.ok) expect(right.state.quantized).toBe(true)
+  })
+
+  it('七个机器规模的阶段 + 一次逆回放都记进 delegated（共 8 步）', () => {
+    const run = runToEnd(s8Chain, s8Chain.init(SEED, ASSIST_GUIDED))
+    const end = run.states[run.states.length - 1]
+    expect(end?.delegated).toBe(8)
+  })
+
   it('同 seed 同状态', () => {
     expect(s8Chain.init('x', ASSIST_GUIDED)).toEqual(s8Chain.init('x', ASSIST_GUIDED))
   })

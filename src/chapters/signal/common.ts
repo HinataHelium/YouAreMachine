@@ -94,6 +94,13 @@ export interface SignalState {
   readonly phase: number
   readonly mistakes: number
   readonly finished: boolean
+  /**
+   * 显式授权机器代做的步数。
+   *
+   * FFT、逆回放残差、最小二乘拟合这类几百次运算没法用草稿纸逐项算的步骤，
+   * 不假装成玩家亲手做的：点「授权机器代做」就记在这里，复盘时单独列出来。
+   */
+  readonly delegated?: number
 }
 
 export interface SignalView extends Record<string, unknown> {

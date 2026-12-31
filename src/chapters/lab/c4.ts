@@ -122,6 +122,7 @@ export const c4Audit: Machine<C4State, C4Op, void> = {
       arxHeat: [0, 0, 0, 0],
       phase: 2,
       finished: true,
+      delegated: state.delegated + 1,
     })
   },
 

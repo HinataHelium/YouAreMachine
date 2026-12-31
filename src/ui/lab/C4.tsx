@@ -1,6 +1,8 @@
-import { C4_LOOKUPS, type C4State, CACHE_LINE_BYTES, c4Audit } from '../../chapters/lab/c4'
+import { useState } from 'react'
+import { C4_LOOKUPS, type C4State, c4Audit } from '../../chapters/lab/c4'
 import type { LabMeta, LabView } from '../../chapters/lab/common'
 import { hex32 } from '../../domains/chacha'
+import { HexInput } from '../shared'
 import { LabShell } from './LabShell'
 import { useLabLevel } from './useLab'
 
@@ -24,6 +26,13 @@ export function C4Level({ onExit }: { onExit: () => void }) {
   const state = level.state
   const current = state.cursor < C4_LOOKUPS ? state.indices[state.cursor] : undefined
   const maxHeat = Math.max(1, ...state.heat)
+  const [lineText, setLineText] = useState('')
+
+  function submitLine() {
+    if (lineText.length !== 1) return
+    const line = Number.parseInt(lineText, 16)
+    if (level.run({ kind: 'lookup', line })) setLineText('')
+  }
 
   return (
     <LabShell meta={C4_META} level={level} onExit={onExit}>
@@ -41,16 +50,22 @@ export function C4Level({ onExit }: { onExit: () => void }) {
 
         {current !== undefined ? (
           <div className="op-row">
-            {LINES.map((line) => (
-              <button
-                key={`line-${line}`}
-                type="button"
-                className="btn"
-                onClick={() => level.run({ kind: 'lookup', line })}
-              >
-                第 {line} 行（{line * CACHE_LINE_BYTES}–{line * CACHE_LINE_BYTES + 63}）
-              </button>
-            ))}
+            <HexInput
+              key={`line-${state.cursor}`}
+              value={lineText}
+              onChange={setLineText}
+              onEnter={submitLine}
+              autoFocus
+              label="缓存行号（十六进制 0–3）"
+            />
+            <button
+              type="button"
+              className="btn btn-primary"
+              onClick={submitLine}
+              disabled={lineText.length !== 1}
+            >
+              查表并记这一行
+            </button>
           </div>
         ) : (
           <div className="op-row">
@@ -60,7 +75,7 @@ export function C4Level({ onExit }: { onExit: () => void }) {
               disabled={state.finished}
               onClick={() => level.run({ kind: 'runArx' })}
             >
-              在 ARX 路径上执行 16 次运算
+              授权机器在 ARX 路径上执行 16 次运算（记 1 次代做）
             </button>
           </div>
         )}

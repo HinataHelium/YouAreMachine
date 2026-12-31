@@ -50,7 +50,7 @@ export type S8Op =
   | { readonly kind: 'setFs'; readonly value: number }
   | { readonly kind: 'sample' }
   | { readonly kind: 'setBits'; readonly value: number }
-  | { readonly kind: 'quantize' }
+  | { readonly kind: 'quantize'; readonly value?: number }
   | { readonly kind: 'setCutoff'; readonly value: number | null }
   | { readonly kind: 'filter' }
   | { readonly kind: 'fft' }
@@ -244,7 +244,7 @@ export const s8Chain: Machine<S8State, S8Op, void> = {
     }
     if (state.phase === 1) {
       if (state.bits !== S8_BITS) return { kind: 'setBits', value: S8_BITS }
-      return { kind: 'quantize' }
+      return { kind: 'quantize', value: quantizeCode(s8Values(state)[0] as number, state.bits) }
     }
     if (state.phase === 2) {
       if (state.cutoff !== S8_CUTOFF) return { kind: 'setCutoff', value: S8_CUTOFF }
@@ -280,7 +280,7 @@ export const s8Chain: Machine<S8State, S8Op, void> = {
         })
       }
       if (op.kind !== 'sample') return fail(state, '现在采样')
-      const next = { ...state, sampled: true }
+      const next = { ...state, sampled: true, delegated: (state.delegated ?? 0) + 1 }
       if (state.fs !== S8_FS) {
         return ok(next)
       }
@@ -295,7 +295,21 @@ export const s8Chain: Machine<S8State, S8Op, void> = {
         return ok({ ...state, bits: op.value, quantized: false })
       }
       if (op.kind !== 'quantize') return fail(state, '现在量化')
-      const next = { ...state, quantized: true }
+      const first = s8Values(state)[0] as number
+      if (op.value === undefined || !Number.isInteger(op.value)) {
+        return fail(
+          state,
+          `先手算第 0 个采样值的码：抬到 [0,1] 后是 ${num(first, 2)}，乘 2^${state.bits} 再向下取整 —— 填这个整数码。`,
+        )
+      }
+      const expectedCode = quantizeCode(first, state.bits)
+      if (op.value !== expectedCode) {
+        return fail(
+          state,
+          `第 0 个采样值抬到 [0,1] 后是 ${num(first, 2)}；${state.bits} bit 共 ${2 ** state.bits} 档，${num(first, 2)} × ${2 ** state.bits} 向下取整是多少？你填的 ${op.value} 不对。`,
+        )
+      }
+      const next = { ...state, quantized: true, delegated: (state.delegated ?? 0) + 1 }
       return ok(state.bits === S8_BITS ? { ...next, phase: 2 } : next)
     }
 
@@ -310,25 +324,30 @@ export const s8Chain: Machine<S8State, S8Op, void> = {
         return ok({ ...state, cutoff: op.value, filtered: false })
       }
       if (op.kind !== 'filter') return fail(state, '现在滤波')
-      const next = { ...state, filtered: true }
+      const next = { ...state, filtered: true, delegated: (state.delegated ?? 0) + 1 }
       return ok(state.cutoff === S8_CUTOFF ? { ...next, phase: 3 } : next)
     }
 
     if (state.phase === 3) {
       if (op.kind !== 'fft') return fail(state, '现在做 FFT')
-      return ok({ ...state, fftDone: true, phase: 4 })
+      return ok({ ...state, fftDone: true, phase: 4, delegated: (state.delegated ?? 0) + 1 })
     }
     if (state.phase === 4) {
       if (op.kind !== 'abs') return fail(state, '现在取幅度')
-      return ok({ ...state, absDone: true, phase: 5 })
+      return ok({ ...state, absDone: true, phase: 5, delegated: (state.delegated ?? 0) + 1 })
     }
     if (state.phase === 5) {
       if (op.kind !== 'log') return fail(state, '现在取 log')
-      return ok({ ...state, logDone: true, phase: 6 })
+      return ok({ ...state, logDone: true, phase: 6, delegated: (state.delegated ?? 0) + 1 })
     }
     if (state.phase === 6) {
       if (op.kind !== 'ifft') return fail(state, '现在做 IFFT')
-      return ok({ ...state, cepstrumDone: true, phase: 7 })
+      return ok({
+        ...state,
+        cepstrumDone: true,
+        phase: 7,
+        delegated: (state.delegated ?? 0) + 1,
+      })
     }
     if (state.phase === 7) {
       if (op.kind !== 'pickPeak') return fail(state, '现在在倒谱上找峰')
@@ -339,7 +358,7 @@ export const s8Chain: Machine<S8State, S8Op, void> = {
       }
       return fail(
         state,
-        `倒谱主峰在 quefrency ${data.peak}，你点的是 ${op.index}。基频对应的是第一个明显的周期峰。`,
+        `你点的是 quefrency ${op.index}，不是周期主峰。基频对应第一个明显的非零尖峰。`,
       )
     }
     if (state.phase === 8) {
@@ -355,7 +374,12 @@ export const s8Chain: Machine<S8State, S8Op, void> = {
     }
 
     if (op.kind !== 'reverse') return fail(state, '这一段只做一件事：跑逆回放')
-    return ok({ ...state, revProbe: s8Probe(state), finished: true })
+    return ok({
+      ...state,
+      revProbe: s8Probe(state),
+      finished: true,
+      delegated: (state.delegated ?? 0) + 1,
+    })
   },
 
   status(state) {

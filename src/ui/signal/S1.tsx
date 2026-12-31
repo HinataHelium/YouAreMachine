@@ -1,3 +1,4 @@
+import { useState } from 'react'
 import { num } from '../../chapters/signal/common'
 import {
   describeS1,
@@ -8,8 +9,6 @@ import {
   type S1Op,
   type S1State,
   s1Apparent,
-  s1Candidates,
-  s1Residual,
   s1Sampling,
   s1SignalAt,
 } from '../../chapters/signal/s1-sampling'
@@ -20,6 +19,72 @@ import { SignalShell } from './SignalShell'
 import type { SignalDriver } from './useSignal'
 import { useSignalLevel } from './useSignal'
 import { ChoiceButtons } from './widgets'
+
+/** 18° 步长的正弦表：这一关所有 f·t 换算成角度后都落在这些格子上 */
+const SIN_18 = Array.from({ length: 20 }, (_, k) => ({
+  deg: k * 18,
+  sin: Math.sin((k * Math.PI) / 10),
+}))
+
+function NumberInput({
+  label,
+  placeholder,
+  button,
+  onSubmit,
+  disabled,
+}: {
+  readonly label: string
+  readonly placeholder: string
+  readonly button: string
+  readonly onSubmit: (value: number) => void
+  readonly disabled?: boolean
+}) {
+  const [text, setText] = useState('')
+  const parsed = Number.parseFloat(text)
+  const ready = Number.isFinite(parsed)
+  return (
+    <form
+      className="lab-hex-form"
+      onSubmit={(event) => {
+        event.preventDefault()
+        if (!ready || disabled) return
+        onSubmit(parsed)
+        setText('')
+      }}
+    >
+      <label className="hex-field">
+        <span>{label}</span>
+        <input
+          className="hex-input hex-input-wide"
+          value={text}
+          placeholder={placeholder}
+          spellCheck={false}
+          inputMode="decimal"
+          disabled={disabled}
+          onChange={(event) => setText(event.target.value.replace(/[^0-9.+-]/g, ''))}
+        />
+      </label>
+      <button type="submit" className="btn btn-primary" disabled={!ready || disabled}>
+        {button}
+      </button>
+    </form>
+  )
+}
+
+function SinTable18() {
+  return (
+    <details className="sig-sin-table">
+      <summary>18° 正弦表（自己查：角度 → sin）</summary>
+      <div className="sig-sin-grid">
+        {SIN_18.map((row) => (
+          <span key={row.deg}>
+            {row.deg}° → {row.sin.toFixed(3)}
+          </span>
+        ))}
+      </div>
+    </details>
+  )
+}
 
 export function S1Level({ onExit }: { onExit: () => void }) {
   const level = useSignalLevel(s1Sampling, 'signal-s1', describeS1)
@@ -120,51 +185,40 @@ function S1Stage({ level }: { level: SignalDriver<S1State, S1Op> }) {
             value={state.fs}
             onPick={(fs) => level.run({ kind: 'setRate', fs })}
           />
-          <div className="op-row">
-            <button
-              type="button"
-              className="btn btn-primary"
-              onClick={() => level.run({ kind: 'tick' })}
-              disabled={state.samples.length >= S1_SAMPLES}
-            >
-              闭合开关（第 {Math.min(state.samples.length + 1, S1_SAMPLES)}/{S1_SAMPLES} 次）
-            </button>
-            <span className="badge">
-              Nyquist = {nyquist(state.fs)} Hz · 13 Hz{' '}
-              {state.fs < 2 * 13 ? '在 Nyquist 之上' : '可被直接采到'}
-            </span>
-          </div>
+          <NumberInput
+            label={`第 ${Math.min(state.samples.length + 1, S1_SAMPLES)} 拍的瞬时值 x(t)`}
+            placeholder="0.000"
+            button="开关闭合，记录"
+            onSubmit={(value) => level.run({ kind: 'tick', value })}
+            disabled={state.samples.length >= S1_SAMPLES}
+          />
+          <SinTable18 />
           <p className="hint">
-            改变采样率会清空已抓的点。先用 10 Hz 抓 10 个点，看看 13 Hz 会变成什么。
+            每个点都自己算：角度 = 360°·f·t（13 Hz 再加相位 φ，见侧栏），查表得 sin，乘 0.6 / 0.4
+            后相加。机器只按 0.02 容差核对。 改变采样率会清空已抓的点。
           </p>
         </>
       ) : null}
 
       {state.phase === 1 ? (
         <>
-          <div className="sig-candidates">
-            {s1Candidates(state).map((freq) => {
-              const residual = s1Residual(state, freq)
-              return (
-                <button
-                  key={`cand-${freq}`}
-                  type="button"
-                  className={state.guess === freq ? 'sig-candidate is-picked' : 'sig-candidate'}
-                  onClick={() => level.run({ kind: 'guess', freq })}
-                  disabled={state.guess !== null}
-                >
-                  <b>{freq} Hz</b>
-                  <span>拟合残差 {Number.isNaN(residual) ? '—' : residual.toFixed(3)}</span>
-                </button>
-              )
-            })}
-          </div>
-          {state.guess !== null ? (
+          {state.guess === null ? (
+            <>
+              <NumberInput
+                label="表观频率（Hz）：数竖条隔几个采样点重复一次，T 的倒数是？"
+                placeholder="0.0"
+                button="提交频率"
+                onSubmit={(value) => level.run({ kind: 'guess', freq: value })}
+              />
+              <p className="hint">
+                不看别人算的残差：只看这些竖条多久重复一次，自己把周期换算成频率。
+              </p>
+            </>
+          ) : (
             <>
               <p className="hint">
-                你测到的是 {state.guess} Hz。现在做分离实验：拿「单音 {apparent} Hz」和「
-                {state.f1} Hz + {state.f2} Hz 双音」两套模型分别拟合这 10
-                个点，看残差能不能把它们区分开。
+                你测到的是 {state.guess} Hz。分离实验要做两套最小二乘拟合（单音 {apparent} Hz 与{' '}
+                {state.f1} Hz + {state.f2} Hz 双音），机器规模 —— 点下去记 1 次代做，残差会摊出来。
               </p>
               {state.demixProbe ? (
                 <Callout tone="ok" title="分离实验">
@@ -194,13 +248,11 @@ function S1Stage({ level }: { level: SignalDriver<S1State, S1Op> }) {
                     className="btn btn-primary"
                     onClick={() => level.run({ kind: 'demix' })}
                   >
-                    跑分离实验
+                    授权机器代做分离实验（记 1 次代做）
                   </button>
                 </div>
               )}
             </>
-          ) : (
-            <p className="hint">残差最小的那个频率就是这些点"看起来"的频率。点它。</p>
           )}
         </>
       ) : null}
@@ -223,15 +275,8 @@ function S1Stage({ level }: { level: SignalDriver<S1State, S1Op> }) {
           <ChoiceButtons
             label="抗混叠截止频率"
             choices={[
-              ...S1_CUTOFFS.map((cutoff) => ({
-                value: cutoff,
-                label: `${cutoff} Hz`,
-                hint:
-                  cutoff > nyquist(state.fs)
-                    ? '在 Nyquist 之上，等于没滤'
-                    : '在有用信号与 Nyquist 之间',
-              })),
-              { value: null, label: '关', hint: '不滤波' },
+              ...S1_CUTOFFS.map((cutoff) => ({ value: cutoff, label: `${cutoff} Hz` })),
+              { value: null, label: '关' },
             ]}
             value={state.cutoff}
             onPick={(cutoff) => level.run({ kind: 'filter', cutoff })}
@@ -245,19 +290,20 @@ function S1Stage({ level }: { level: SignalDriver<S1State, S1Op> }) {
 
       {state.phase === 3 ? (
         <>
-          <div className="op-row">
-            <button
-              type="button"
-              className="btn btn-primary"
-              onClick={() => level.run({ kind: 'tick' })}
-              disabled={state.samples.length >= S1_SAMPLES}
-            >
-              闭合开关（第 {Math.min(state.samples.length + 1, S1_SAMPLES)}/{S1_SAMPLES} 次）
-            </button>
+          <NumberInput
+            label={`复采第 ${Math.min(state.samples.length + 1, S1_SAMPLES)} 拍的瞬时值 x(t)`}
+            placeholder="0.000"
+            button="开关闭合，记录"
+            onSubmit={(value) => level.run({ kind: 'tick', value })}
+            disabled={state.samples.length >= S1_SAMPLES}
+          />
+          <SinTable18 />
+          <p className="hint">
+            滤波后只剩 3 Hz 一个正弦：角度 = 360°·3·t，查表得 sin，乘 0.6。
             <span className="badge">
               滤波后 · fs = {state.fs} Hz · 截止 {state.cutoff} Hz
             </span>
-          </div>
+          </p>
           {state.beforeSamples.length > 0 ? (
             <p className="hint">
               灰点是滤波前的采样点：它们被 13 Hz 改过幅度和相位。现在的竖条只落在 3 Hz
@@ -280,13 +326,12 @@ function S1Aside({ level }: { level: SignalDriver<S1State, S1Op> }) {
       </p>
       <p>
         fs = <code>{state.fs} Hz</code>，Nyquist = <code>{nyquist(state.fs)} Hz</code>，T_s ={' '}
-        <code>{num(1 / state.fs, 4)} s</code>
-      </p>
-      <p>
-        表观频率：<code>{s1Apparent(state)} Hz</code>
+        <code>{num(1 / state.fs, 4)} s</code>；相位 φ ={' '}
+        <code>{num((state.phase2 * 180) / Math.PI, 0)}°</code>（36° 的整数倍）
       </p>
       <p className="hint">
-        13 Hz 采样后落在 |13 − round(13/fs)·fs|。当它和 3 Hz 相等时，采样点上就分不开了。
+        采样点只落在 t = n / fs 上。13 Hz 在采样之后会不会冒充成别的频率，由"它减掉整数倍 fs
+        还剩多少"决定。
       </p>
     </div>
   )

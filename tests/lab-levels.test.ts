@@ -53,6 +53,8 @@ describe('C3 · feedforward 加法器', () => {
       expect(final?.block).toEqual(state.target)
       expect(final?.inverseOfRounds).toEqual(state.initial)
       expect(final?.naiveInverse).not.toEqual(state.initial)
+      // 两次 20 轮倒推是机器规模运算，各记 1 次代做
+      expect(final?.delegated).toBe(2)
       expect(inverseChachaRounds(state.afterRounds)).toEqual(
         chachaRounds(state.key, state.counter, state.nonce).initial,
       )
@@ -90,6 +92,8 @@ describe('C4 · 缓存时序审计员', () => {
       expect(final?.heat).toEqual(c4ExpectedHeat(state))
       expect(final?.arxHeat).toEqual([0, 0, 0, 0])
       expect(final?.trace).toHaveLength(16)
+      // ARX 路径的 16 次运算由机器代做，记 1 次
+      expect(final?.delegated).toBe(1)
       for (const row of final?.trace ?? []) {
         expect(row.line).toBe(sboxCacheLine(row.index))
       }

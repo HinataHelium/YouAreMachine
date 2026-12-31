@@ -140,6 +140,7 @@ export const c3Feedforward: Machine<C3State, C3Op, void> = {
         ...state,
         inverseOfRounds: inverseChachaRounds(state.afterRounds),
         phase: 2,
+        delegated: state.delegated + 1,
       })
     }
 
@@ -150,6 +151,7 @@ export const c3Feedforward: Machine<C3State, C3Op, void> = {
       naiveInverse: inverseChachaRounds(state.block.map((value) => value as number)),
       phase: 3,
       finished: true,
+      delegated: state.delegated + 1,
     })
   },
 
