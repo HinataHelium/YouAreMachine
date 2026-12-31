@@ -1,7 +1,7 @@
 {
   "name": "you-are-machine",
   "private": true,
-  "version": "0.16.0",
+  "version": "0.17.0",
   "type": "module",
   "description": "You don't play a machine. You are the machine.",
   "engines": {

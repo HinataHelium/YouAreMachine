@@ -21,6 +21,18 @@ import { A7Level } from '../src/ui/A7Level'
 import { A8Level } from '../src/ui/A8Level'
 import { A9Level } from '../src/ui/A9Level'
 import {
+  B0Level,
+  B1Level,
+  B2Level,
+  R0Level,
+  R1Level,
+  R2Level,
+  T0Level,
+  T1Level,
+  T2Level,
+  T3Level,
+} from '../src/ui/AiLevels'
+import {
   C0Level,
   C1Level,
   C2Level,
@@ -418,6 +430,58 @@ describe('界面渲染', () => {
     expect(m7).toContain('反馈循环')
   })
 
+  it('AI 十关（T0–T3 / B0–B2 / R0–R2）都能渲染', () => {
+    const t0 = plain(renderToString(<T0Level onExit={() => {}} />))
+    expect(t0).toContain('AI · T0')
+    expect(t0).toContain('点积与相似度')
+    expect(t0).toContain('q·k0')
+
+    const t1 = plain(renderToString(<T1Level onExit={() => {}} />))
+    expect(t1).toContain('AI · T1')
+    expect(t1).toContain('单头注意力')
+    expect(t1).toContain('e^0=1')
+
+    const t2 = plain(renderToString(<T2Level onExit={() => {}} />))
+    expect(t2).toContain('AI · T2')
+    expect(t2).toContain('多头与位置编码')
+    expect(t2).toContain('sin(1)=0.841')
+
+    const t3 = plain(renderToString(<T3Level onExit={() => {}} />))
+    expect(t3).toContain('AI · T3')
+    expect(t3).toContain('一层前向')
+    expect(t3).toContain('LayerNorm')
+
+    const b0 = plain(renderToString(<B0Level onExit={() => {}} />))
+    expect(b0).toContain('AI · B0')
+    expect(b0).toContain('单神经元')
+    expect(b0).toContain('σ(0)=0.5')
+
+    const b1 = plain(renderToString(<B1Level onExit={() => {}} />))
+    expect(b1).toContain('AI · B1')
+    expect(b1).toContain('两层网络')
+    expect(b1).toContain('ReLU')
+
+    const b2 = plain(renderToString(<B2Level onExit={() => {}} />))
+    expect(b2).toContain('AI · B2')
+    expect(b2).toContain('优化器')
+    expect(b2).toContain('偏修正 ROM')
+
+    const r0 = plain(renderToString(<R0Level onExit={() => {}} />))
+    expect(r0).toContain('AI · R0')
+    expect(r0).toContain('马尔可夫决策')
+    expect(r0).toContain('折扣回报')
+
+    const r1 = plain(renderToString(<R1Level onExit={() => {}} />))
+    expect(r1).toContain('AI · R1')
+    expect(r1).toContain('Q-learning')
+    expect(r1).toContain('s3（终局）')
+
+    const r2 = plain(renderToString(<R2Level onExit={() => {}} />))
+    expect(r2).toContain('AI · R2')
+    expect(r2).toContain('策略梯度')
+    expect(r2).toContain('e^2=7.389')
+  })
+
   it('信号关卡的后半段（编码、相关、调系数、蝶形、倒谱、综合链）也能渲染', () => {
     const restoreS2 = withSignalState(s2Quantize, (state) => state.phase === 1)
     try {
@@ -636,7 +700,10 @@ describe('界面渲染', () => {
     expect(nextScreenOf('n4')).toEqual({ screen: 'k0', label: 'K0 陷入内核' })
     expect(nextScreenOf('k3')).toEqual({ screen: 'l0', label: 'L0 子集构造' })
     expect(nextScreenOf('l3')).toEqual({ screen: 'm0', label: 'M0 相似度' })
-    expect(nextScreenOf('m7')).toBeNull()
+    expect(nextScreenOf('m7')).toEqual({ screen: 't0', label: 'T0 点积与相似度' })
+    expect(nextScreenOf('t3')).toEqual({ screen: 'b0', label: 'B0 单神经元' })
+    expect(nextScreenOf('b2')).toEqual({ screen: 'r0', label: 'R0 马尔可夫决策' })
+    expect(nextScreenOf('r2')).toBeNull()
   })
 })
 

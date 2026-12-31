@@ -1,22 +1,22 @@
 # HANDOVER · 交接文档
 
 > 给下一个接手的人（或 AI）。读完这一页就该知道：项目在哪、规矩是什么、下一步干什么、以及哪些坑已经踩过了。
-> 最后更新：v0.16.0（新增推荐算法 M0–M7，55 个可玩关卡、459 项测试全绿之后）。
+> 最后更新：v0.17.0（新增 AI 板块 T0–T3 / B0–B2 / R0–R2 十关，65 个可玩关卡、481 项测试全绿之后）。
 
 ---
 
 ## 0 · 30 秒速览
 
-| 项       | 值                                                                                                         |
-| -------- | ---------------------------------------------------------------------------------------------------------- |
-| 项目     | You Are Machine —— 扮演机器的游戏                                                                          |
-| 技术栈   | TypeScript + React 19 + Vite，纯前端，无后端                                                               |
-| 包管理   | **npm**（不是 pnpm，本机没装）                                                                             |
-| 版本     | 0.16.0                                                                                                     |
-| 测试     | **459 项全绿**，`npm run check` 必须为 0                                                                   |
-| 已实现   | AES 10 + ChaCha20 5 + PRNG 5 + 信号世界 9 + 语音处理 5 + 网络世界 5 + 系统底层 4 + 形式语法 4 + 推荐算法 8 |
-| 规划     | 八板块共 67 关，其中 12 关是占位（`ready: false`）                                                         |
-| 现在该做 | 按顺序做规划关：**AI（T/B/R）→ ECC E0–E6**                                                                 |
+| 项       | 值                                                                                                                 |
+| -------- | ------------------------------------------------------------------------------------------------------------------ |
+| 项目     | You Are Machine —— 扮演机器的游戏                                                                                  |
+| 技术栈   | TypeScript + React 19 + Vite，纯前端，无后端                                                                       |
+| 包管理   | **npm**（不是 pnpm，本机没装）                                                                                     |
+| 版本     | 0.17.0                                                                                                             |
+| 测试     | **481 项全绿**，`npm run check` 必须为 0                                                                           |
+| 已实现   | AES 10 + ChaCha20 5 + PRNG 5 + 信号世界 9 + 语音处理 5 + 网络世界 5 + 系统底层 4 + 形式语法 4 + 推荐算法 8 + AI 10 |
+| 规划     | 八板块共 72 关，其中 7 关是占位（`ready: false`，全部是 ECC E0–E6）                                                |
+| 现在该做 | 按顺序做规划关：**椭圆曲线 E0–E6（最后一批）**                                                                     |
 
 **一句话判断你有没有接对**：`npm run check` 绿、`npm run build` 通过。
 
@@ -130,9 +130,9 @@ src/
 ├─ domains/dsp/     纯实现：wave · quantize · transform · linear · window · modulation
 ├─ domains/chacha/  纯实现：ARX、双轮、逆运算、缓存行映射
 ├─ domains/prng/    纯实现：LCG、Xorshift、PCG、MT19937、逆位运算、玩具 MT
-├─ chapters/        每关一个 Machine：a0…a9、signal/s0…s8、speech/v0…v4、net/n0…n4、sys/k0…k3、lang/l0…l3、rec/m0…m7、lab/c0…c4 + p0…p4 + registry.ts
+├─ chapters/        每关一个 Machine：a0…a9、signal/s0…s8、speech/v0…v4、net/n0…n4、sys/k0…k3、lang/l0…l3、rec/m0…m7、ai/t0…t3+b0…b2+r0…r2、lab/c0…c4 + p0…p4 + registry.ts
 └─ ui/
-   ├─ 关卡：A0–A9、S0–S8（signal/）、V0–V4（speech/）、N0–N4（net/）、K0–K3（sys/）、L0–L3（lang/）、M0–M7（rec/）、C0–C4 + P0–P4（lab/）
+   ├─ 关卡：A0–A9、S0–S8（signal/）、V0–V4（speech/）、N0–N4（net/）、K0–K3（sys/）、L0–L3（lang/）、M0–M7（rec/）、T/B/R（ai/）、C0–C4 + P0–P4（lab/）
    ├─ 通用部件：Matrix · SboxTable · BitXor · ShiftBoard · Blueprint · PowerTable
    ├─ signal/      SignalShell · Scope · Spectrum · widgets · useSignal + 九关 UI
    ├─ lab/         LabShell · useLab · widgets（WordGrid/RegisterFile/BitLane/Hex32Input）+ 十关 UI
@@ -202,6 +202,9 @@ tests/              每关一个 .test.ts + render.test.tsx（渲染冒烟）
 | K0–K3（系统）     | 手写 IDT 门地址/selector/handler、内核栈帧 5 个槽与顺序、syscall 返回 EAX、IRET 三值；逐拍写 WB 退休指令号与 ALU 写回值；写 EX 指令号/转发操作数/stall；写依赖 producer、完成周期、提交周期、冲刷条目与目标 PC                                                                            | 各关纯函数 + 顺序执行等价寄存器 + 恒定拍数断言                              | ✅                           |
 | M0–M7（推荐）     | 手写点积/范数平方/Jaccard 交并（M0）；邻居编号 + 加权分子分母 + 预测（M1 行点积、M2 列点积）；点积→预测→误差（M3）；误差 + 四个新分量（M4，η·e 先算）；x + 查 σ 表 + 六个新分量（M5）；五个 gain + DCG/IDCG/NDCG（M6，log2 查表）；全库均值 + IPS 分子分母与校正 CTR + 反馈循环增量（M7） | 终局与 `src/domains/rec` 纯函数逐项相等（误差/预测带容差）                  | ✅                           |
 | L0–L3（形式语法） | 手写 ε-闭包与逐子集 δ(a)/δ(b) 行、接受集合；最左推导产生式 + 逐符号 PDA 栈；按 SLR 表手写动作编码（shift 100+X / reduce 产生式号 / acc 9）；手写 token 流、RPN、逐 token 操作数栈                                                                                                         | `subsetConstruct` / `pdaRun` / `lrParse` / `tokenizeExpr`/`toRpn`/`evalRpn` | ✅                           |
+| T0–T3（AI·T）     | 三个 q·k 点积 + 排序（T0）；原始分数→÷√4→exp 表 softmax→加权 V（T1）；每头点积 + sin/cos 表写 PE(1) + emb+PE（T2）；单 token 一层前向 LN→恒等注意力→残差→ReLU FFN（T3，全程整数）                                                                                                         | `scoreKeys`/`softmaxTwo`/`attendOut`/`posEncode`/`layerNorm`                | ✅                           |
+| B0–B2（AI·B）     | 单神经元链式法则 δ = 2(a−t)·a(1−a) + 三梯度 + SGD（B0）；2-1-1 网络逐节点反向（B1，含 ReLU 关断变体）；SGD/Momentum/Adam 第 2 步五连填（B2，偏修正与 √ 查表）                                                                                                                             | `neuronBackward`/`mlp211Forward`/`mlp211Backward`/`adamStep`                | ✅                           |
+| R0–R2（AI·R）     | 折扣回报 G + Bellman 备份 + 贪心动作（R0，γ=0.5 可整除）；Q 表三条经验逐条更新（R1，α=γ=0.5）；softmax π + 奖励加权 ∂logπ + logits 更新（R2）                                                                                                                                             | `discountedReturn`/`bellmanBackup`/`qUpdate`/`policyGrads`                  | ✅                           |
 | C0 装配状态       | 16 次小端装配 32-bit 字                                                                                                                                                                                                                                                                   | `initialState`                                                              | ✅                           |
 | C1 Quarter Round  | 真列 (0,4,8,12) 12 微操作 + 3 列代做                                                                                                                                                                                                                                                      | `columnRound`                                                               | ✅                           |
 | C2 双轮           | 8 组 × 4 次点选，点满即执行 QR                                                                                                                                                                                                                                                            | `doubleRound`                                                               | ✅                           |
@@ -213,7 +216,7 @@ tests/              每关一个 .test.ts + render.test.tsx（渲染冒烟）
 | P3 MT19937        | 4 步 temper + 8 字逆推 + 616 字代做                                                                                                                                                                                                                                                       | `temper` / `untemper`                                                       | ✅                           |
 | P4 CSPRNG         | 手算 C1⊕C2 前 4 字（16 字节）+ 授权机器生成 ChaCha 块（代做 6 次）                                                                                                                                                                                                                        | `chachaBlock` / 异或恒等式                                                  | ✅ 重做（原为点按钮）        |
 
-> 所有关卡通关后的 `Recap` 都有「回主页 / 下一关」；`下一关` 由 `App` 的 `nextScreenOf` 按 `LEVEL_SCREENS` 顺序给出（最后一关为 `M7`，没有下一关）。
+> 所有关卡通关后的 `Recap` 都有「回主页 / 下一关」；`下一关` 由 `App` 的 `nextScreenOf` 按 `LEVEL_SCREENS` 顺序给出（最后一关为 `R2`，没有下一关）。
 
 ---
 
@@ -293,7 +296,7 @@ tests/              每关一个 .test.ts + render.test.tsx（渲染冒烟）
 | AES / PRNG 没有旧版撤销                           | 新 lab 关卡已有 `useLabLevel` 撤销/重做    | AES 章可复用 `useLabLevel`        |
 | 信号关卡只有 SSR 冒烟，没有点击路径测试           | 事件处理器的 bug 只能靠人眼                | 引入 jsdom / Playwright 后补      |
 | 没有暂停 / 调速                                   | 动画只能看一遍                             | trace 已具备，缺播放器            |
-| `registry` 里 12 关是纯占位                       | 首页会有\"待开放\"                         | 正常，是刻意的坑位                |
+| `registry` 里 7 关是纯占位（ECC E0–E6）           | 首页会有\"待开放\"                         | 正常，是刻意的坑位                |
 | S7 / S8 的 `init` 忽略 seed                       | "换一题"只换 seed，不换数据                | 需要时把载波/脉冲周期接进 Rng     |
 | 信号章的 FFT / 逆回放 / 最小二乘是机器规模运算    | 已改成显式「授权机器代做」并记入 delegated | 想更硬核可把 FFT 拆成蝶形逐步手填 |
 
@@ -334,6 +337,7 @@ tests/              每关一个 .test.ts + render.test.tsx（渲染冒烟）
 - 系统底层 K0–K3 落地：`src/chapters/sys` 四关（陷入内核 / 五级流水线 / 冒险转发 / 乱序提交），全部是逐拍写中间值（门地址、栈帧槽、EAX、写回值、转发操作数、stall、ROB 依赖/完成/提交/冲刷），不提供一键推进；`tests/sys.test.ts` 对拍纯函数与顺序执行结果。
 - 形式语法 L0–L3 落地：纯域在 `src/domains/lang`（Thompson 正则→ε-NFA、子集构造、a^k b^k PDA、SLR(1) 表构造与解析、词法/调度场/栈式求值）；四关分别是 L0 子集构造（手写 ε-闭包与逐子集转移行）、L1 PDA（推导产生式 + 逐符号栈，含拒绝样例）、L2 SLR 驱动（分析表只读，手写动作编码）、L3 表达式解释器（token 流 → RPN → 栈式求值）。终局与域函数逐项对拍。
 - 推荐算法 M0–M7 落地：纯域在 `src/domains/rec`（cosine/jaccard、user/item-CF 预测、MF 点积预测、一步 SGD、一步 BPR、NDCG、IPS 校正、全库均值、反馈循环）；八关全部手填中间值：M0 把相似度拆成五个整数部件，M1/M2 邻居编号 + 加权分子分母 + 预测，M3 点积→预测→误差，M4 误差 + 四个新分量，M5 x + 查 σ 表 + 六个新分量，M6 五个 gain + DCG/IDCG/NDCG（log2 查表），M7 全库均值 + IPS 校正 CTR + 反馈循环增量。终局与域函数逐项对拍（带容差）。
+- AI 板块十关落地：纯域在 `src/domains/ai`（打分排序、softmax/exp ROM、attendOut、多头切分、正弦 PE、layerNorm、单神经元/2-1-1 网络反向、SGD/Momentum/Adam、折扣回报/Bellman 备份/Q 更新、策略梯度）；T 组注意力与前向、B 组链式法则（含 ReLU 关断变体）、R 组回报与更新，全部手填中间值，σ/exp/sin/偏修正/√ 都是界面 ROM 表；固定参数变体保证手算友好（整数、半整数、0.125 的倍数）。
 
 ## 11 · 下一步建议
 
@@ -341,8 +345,8 @@ tests/              每关一个 .test.ts + render.test.tsx（渲染冒烟）
 
 按用户指定的顺序继续（**一律按 §2.0 设计公理实现，禁止再做问答关**）：
 
-1. **AI（T / B / R）→ 椭圆曲线 E0–E6** —— 下一批。
-2. 技术债：`styles.css` 拆分、信号/语音/网络/系统/语法/推荐关卡点击路径测试、seed 接入 S7/S8。
+1. **椭圆曲线 E0–E6** —— 最后一批占位关（`ready: false` 只剩这七个）。
+2. 技术债：`styles.css` 拆分、信号/语音/网络/系统/语法/推荐/AI 关卡点击路径测试、seed 接入 S7/S8。
 
 ---
 

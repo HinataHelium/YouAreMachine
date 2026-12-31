@@ -5,6 +5,7 @@
  * ready 为 true 才可点；其余是"留坑"，只在规划区里露个名字。
  */
 
+import { AI_LEVELS } from './ai'
 import { LANG_LEVELS } from './lang'
 import { NET_LEVELS } from './net'
 import { REC_LEVELS } from './rec'
@@ -363,97 +364,15 @@ export const LEVELS: readonly LevelEntry[] = [
     minutes: level.minutes,
     ready: true,
   })),
-  // ---- AI ----
-  {
-    id: 't0',
-    board: 'ai',
-    code: 'T0',
-    title: '点积与相似度',
-    tagline: '方向一致程度',
-    minutes: 8,
-    ready: false,
-  },
-  {
-    id: 't1',
-    board: 'ai',
-    code: 'T1',
-    title: '单头注意力',
-    tagline: 'Q/K/V 手算到 softmax',
-    minutes: 20,
-    ready: false,
-  },
-  {
-    id: 't2',
-    board: 'ai',
-    code: 'T2',
-    title: '多头与位置编码',
-    tagline: '为什么要切多头',
-    minutes: 15,
-    ready: false,
-  },
-  {
-    id: 't3',
-    board: 'ai',
-    code: 'T3',
-    title: '一层前向',
-    tagline: 'LN → Attn → 残差 → FFN',
-    minutes: 18,
-    ready: false,
-  },
-  {
-    id: 'b0',
-    board: 'ai',
-    code: 'B0',
-    title: '单神经元',
-    tagline: '链式法则逐项',
-    minutes: 12,
-    ready: false,
-  },
-  {
-    id: 'b1',
-    board: 'ai',
-    code: 'B1',
-    title: '两层网络',
-    tagline: '逐节点反向传播',
-    minutes: 18,
-    ready: false,
-  },
-  {
-    id: 'b2',
-    board: 'ai',
-    code: 'B2',
-    title: '优化器',
-    tagline: 'SGD / Momentum / Adam',
-    minutes: 12,
-    ready: false,
-  },
-  {
-    id: 'r0',
-    board: 'ai',
-    code: 'R0',
-    title: '马尔可夫决策',
-    tagline: '状态、动作、回报、折扣',
-    minutes: 10,
-    ready: false,
-  },
-  {
-    id: 'r1',
-    board: 'ai',
-    code: 'R1',
-    title: 'Q-learning',
-    tagline: '在网格里更新 Q 表',
-    minutes: 15,
-    ready: false,
-  },
-  {
-    id: 'r2',
-    board: 'ai',
-    code: 'R2',
-    title: '策略梯度',
-    tagline: '加权 log π 的直觉',
-    minutes: 15,
-    ready: false,
-  },
+  ...AI_LEVELS.map((level) => ({
+    id: level.id,
+    board: 'ai' as const,
+    code: level.code,
+    title: level.title,
+    tagline: level.role,
+    minutes: level.minutes,
+    ready: true,
+  })),
 ]
 
 export function levelById(id: string): LevelEntry | undefined {
