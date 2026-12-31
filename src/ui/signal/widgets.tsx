@@ -259,7 +259,7 @@ export interface DelayCell {
   readonly label: string
   readonly value: number
   readonly coefficient: number
-  readonly product: number
+  readonly product: number | null
   readonly tapped: boolean
 }
 
@@ -283,7 +283,9 @@ export function DelayLine({
               <span className="sig-delay-label">{cell.label}</span>
               <span className="sig-delay-value">{formatNumber(cell.value)}</span>
               <span className="sig-delay-coeff">×{formatNumber(cell.coefficient)}</span>
-              <span className="sig-delay-product">= {formatNumber(cell.product)}</span>
+              <span className="sig-delay-product">
+                {cell.product === null ? '?' : `= ${formatNumber(cell.product)}`}
+              </span>
             </>
           )
           if (!onTap) {

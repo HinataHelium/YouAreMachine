@@ -2,6 +2,7 @@ import { useState } from 'react'
 import { C4_LOOKUPS, type C4State, c4Audit } from '../../chapters/lab/c4'
 import type { LabMeta, LabView } from '../../chapters/lab/common'
 import { hex32 } from '../../domains/chacha'
+import { SboxTable } from '../SboxTable'
 import { HexInput } from '../shared'
 import { LabShell } from './LabShell'
 import { useLabLevel } from './useLab'
@@ -27,11 +28,16 @@ export function C4Level({ onExit }: { onExit: () => void }) {
   const current = state.cursor < C4_LOOKUPS ? state.indices[state.cursor] : undefined
   const maxHeat = Math.max(1, ...state.heat)
   const [lineText, setLineText] = useState('')
+  const [valueText, setValueText] = useState('')
 
   function submitLine() {
-    if (lineText.length !== 1) return
+    if (lineText.length !== 1 || valueText.length !== 2) return
     const line = Number.parseInt(lineText, 16)
-    if (level.run({ kind: 'lookup', line })) setLineText('')
+    const value = Number.parseInt(valueText, 16)
+    if (level.run({ kind: 'lookup', line, value })) {
+      setLineText('')
+      setValueText('')
+    }
   }
 
   return (
@@ -54,15 +60,20 @@ export function C4Level({ onExit }: { onExit: () => void }) {
               key={`line-${state.cursor}`}
               value={lineText}
               onChange={setLineText}
-              onEnter={submitLine}
               autoFocus
               label="缓存行号（十六进制 0–3）"
+            />
+            <HexInput
+              value={valueText}
+              onChange={setValueText}
+              onEnter={submitLine}
+              label="读出的字节（S-box 值）"
             />
             <button
               type="button"
               className="btn btn-primary"
               onClick={submitLine}
-              disabled={lineText.length !== 1}
+              disabled={lineText.length !== 1 || valueText.length !== 2}
             >
               查表并记这一行
             </button>
@@ -79,6 +90,11 @@ export function C4Level({ onExit }: { onExit: () => void }) {
             </button>
           </div>
         )}
+
+        <p className="hint">
+          每次查表做两件事：由 index &gt;&gt; 6 算出缓存行，再在下面的 S-box 表里读出 S[index]。
+        </p>
+        <SboxTable />
 
         <div className="lab-subhead">S-box 四条缓存行热图（256 字节 = 4 × 64 字节）</div>
         <div className="lab-cache-grid">

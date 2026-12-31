@@ -31,7 +31,9 @@ export interface C4State extends LabState {
   readonly arxOutput: readonly number[] | null
 }
 
-export type C4Op = { readonly kind: 'lookup'; readonly line: number } | { readonly kind: 'runArx' }
+export type C4Op =
+  | { readonly kind: 'lookup'; readonly line: number; readonly value: number }
+  | { readonly kind: 'runArx' }
 
 const PHASES = [
   { title: 'S-box 查表 01–08', detail: '每次查表前算出 index >> 6 落在哪条缓存行' },
@@ -66,7 +68,8 @@ export const c4Audit: Machine<C4State, C4Op, void> = {
   expected(state: C4State): C4Op | null {
     if (state.finished) return null
     if (state.cursor < C4_LOOKUPS) {
-      return { kind: 'lookup', line: sboxCacheLine(state.indices[state.cursor] as number) }
+      const index = state.indices[state.cursor] as number
+      return { kind: 'lookup', line: sboxCacheLine(index), value: SBOX[index] as number }
     }
     return { kind: 'runArx' }
   },
@@ -85,6 +88,16 @@ export const c4Audit: Machine<C4State, C4Op, void> = {
         return fail(
           state,
           `下标 0x${index.toString(16).padStart(2, '0')} = ${index} 落在第 ${line} 条缓存行（${line * CACHE_LINE_BYTES}–${line * CACHE_LINE_BYTES + 63} 字节），不是第 ${op.line} 条。`,
+          state.cursor,
+        )
+      }
+      if (!Number.isInteger(op.value) || op.value < 0 || op.value > 255) {
+        return illegal(state, '读出的字节要填 0x00–0xff')
+      }
+      if (op.value !== SBOX[index]) {
+        return fail(
+          state,
+          `S-box[0x${index.toString(16).padStart(2, '0')}]：查 16×16 表，高 4 位是行、低 4 位是列，你读出的 0x${op.value.toString(16).padStart(2, '0')} 不对。`,
           state.cursor,
         )
       }

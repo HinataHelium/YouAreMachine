@@ -15,7 +15,6 @@ import {
   s5WindowReport,
 } from '../../chapters/signal/s5-fft'
 import {
-  allWindowMetrics,
   applyWindow,
   butterflyPlan,
   fftOpCount,
@@ -279,7 +278,6 @@ function ButterflyStage({ level }: { level: SignalDriver<S5State, S5Op> }) {
 function WindowStage({ level }: { level: SignalDriver<S5State, S5Op> }) {
   const state = level.state
   const report = s5WindowReport(state.window)
-  const metrics = allWindowMetrics(64)
   const clean = twoTone(64, S5_TONE_A, S5_TONE_B)
   const spectrum = magnitudeSpectrum(applyWindow(clean, state.window))
 
@@ -312,34 +310,9 @@ function WindowStage({ level }: { level: SignalDriver<S5State, S5Op> }) {
         </span>
         <span className="badge">目标：{S5_WINDOW_TASK}</span>
       </div>
-      <table className="sig-table">
-        <thead>
-          <tr>
-            <th>窗</th>
-            <th>最高旁瓣</th>
-            <th>主瓣宽度</th>
-            <th>两音可分</th>
-          </tr>
-        </thead>
-        <tbody>
-          {metrics.map((metric) => {
-            const probe = s5WindowReport(metric.name)
-            return (
-              <tr
-                key={`metric-${metric.name}`}
-                className={metric.name === state.window ? 'is-current' : undefined}
-              >
-                <td>{WINDOW_TITLE[metric.name]}</td>
-                <td>{num(metric.sidelobeDb, 1)} dB</td>
-                <td>{num(metric.mainLobeBins, 1)} bin</td>
-                <td>{probe.peaks >= 2 ? '是' : '否'}</td>
-              </tr>
-            )
-          })}
-        </tbody>
-      </table>
       <p className="hint">
-        矩形窗主瓣最窄、旁瓣最高；Blackman 旁瓣最低、主瓣最宽。Hamming 是这次任务里的折中。
+        窗的取舍不看表：自己选一个窗，看它对两音频谱做了什么 ——
+        旁瓣压得越低，主瓣就越宽，两音越容易被糊在一起。
       </p>
     </div>
   )

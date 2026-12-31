@@ -239,11 +239,12 @@ describe('界面渲染', () => {
       restoreS2()
     }
 
-    const restoreS3 = withSignalState(s3Convolution, (state) => state.phase === 1)
+    const restoreS3 = withSignalState(s3Convolution, (state) => state.phase === 2)
     try {
       const html = plain(renderToString(<S3Level onExit={() => {}} />))
-      expect(html).toContain('同一组数，h 不翻转，再做一遍')
-      expect(html).toContain('切到相关模式')
+      expect(html).toContain('相关不翻转 h；窗口直接滑过 x')
+      expect(html).toContain('y[0] 你算出的和')
+      expect(html).not.toContain('切到相关模式')
     } finally {
       restoreS3()
     }

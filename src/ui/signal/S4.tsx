@@ -10,7 +10,6 @@ import {
   type S4TapId,
   s4CurrentOutputs,
   s4Filter,
-  s4Product,
   s4RequiredTaps,
   s4XHistory,
   s4YHistory,
@@ -68,7 +67,7 @@ function S4Stage({ level }: { level: SignalDriver<S4State, S4Op> }) {
       label,
       value,
       coefficient,
-      product: s4Product(state, id) ?? 0,
+      product: null,
       tapped: state.tapped.includes(id),
     }
   })
@@ -130,7 +129,7 @@ function S4Stage({ level }: { level: SignalDriver<S4State, S4Op> }) {
             cells={cells}
             onTap={(id) => level.run({ kind: 'tap', id: id.replace('cell-', '') as S4TapId })}
             sum={null}
-            caption="点每个抽头做一次乘加；y[n] 由你把乘积加起来写进去。"
+            caption="点每个抽头做一次乘加：乘积不显示，y[n] 由你自己乘、自己加、写进去。"
           />
           <div className="sig-write">
             <Stepper

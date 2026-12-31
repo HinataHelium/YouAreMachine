@@ -34,7 +34,7 @@ export interface C2State extends LabState {
 }
 
 export type C2Op =
-  | { readonly kind: 'pick'; readonly index: number }
+  | { readonly kind: 'pickGroup'; readonly indices: readonly number[] }
   | { readonly kind: 'trustRest' }
 
 const PHASES = [
@@ -68,15 +68,13 @@ export const c2Scheduler: Machine<C2State, C2Op, void> = {
 
   legal(state: C2State): readonly Op[] {
     if (state.finished) return []
-    return [{ kind: 'pick' }, { kind: 'trustRest' }]
+    return [{ kind: 'pickGroup' }, { kind: 'trustRest' }]
   },
 
   expected(state: C2State): C2Op | null {
     if (state.finished) return null
     const group = ALL_GROUPS[state.groupIndex]
-    if (!group) return null
-    const index = group[state.picked.length]
-    return index === undefined ? null : { kind: 'pick', index }
+    return group ? { kind: 'pickGroup', indices: [...group] } : null
   },
 
   step(state: C2State, op: C2Op): StepResult<C2State, void> {
@@ -99,21 +97,26 @@ export const c2Scheduler: Machine<C2State, C2Op, void> = {
     }
 
     const group = ALL_GROUPS[state.groupIndex] as readonly [number, number, number, number]
-    if (!Number.isInteger(op.index) || op.index < 0 || op.index > 15) {
-      return illegal(state, '下标越界，只能在 c0–c15 里选')
-    }
-    if (op.index !== group[state.picked.length]) {
-      const prefix = state.picked.length
+    if (!Array.isArray(op.indices) || op.indices.length !== 4) {
       return fail(
         state,
-        `这一组（第 ${state.groupIndex + 1} 组）的第 ${prefix + 1} 个字应该是 c${group[prefix]}，不是 c${op.index}。`,
+        `一组要写 4 个下标：把本组 4 个字在状态矩阵里的下标按 Quarter Round 的顺序写出来（空格分隔）。`,
         state.groupIndex,
       )
     }
-
-    const picked = [...state.picked, op.index]
-    if (picked.length < 4) return ok({ ...state, picked })
-
+    for (let i = 0; i < 4; i++) {
+      const value = op.indices[i]
+      if (value === undefined || !Number.isInteger(value) || value < 0 || value > 15) {
+        return fail(state, `第 ${i + 1} 个下标越界：下标只能是 0–15。`, state.groupIndex)
+      }
+      if (value !== group[i]) {
+        return fail(
+          state,
+          `第 ${state.groupIndex + 1} 组（${state.groupIndex < 4 ? '列轮' : '对角轮'}）的第 ${i + 1} 个下标不对：列轮是同一列的 4 个字，对角轮是同一斜线的 4 个字；按顺序写 4 个数。`,
+          state.groupIndex,
+        )
+      }
+    }
     const before = [...state.words]
     const words = [...state.words]
     quarterRound(words, group[0], group[1], group[2], group[3])
@@ -150,14 +153,9 @@ export const c2Scheduler: Machine<C2State, C2Op, void> = {
               label: '当前组',
               value: `${state.groupIndex + 1} / 8 · ${state.groupIndex < 4 ? '列轮' : '对角轮'}`,
             },
-            {
-              label: '已点下标',
-              value: state.picked.length
-                ? state.picked.map((i) => `c${i}`).join(' → ')
-                : '尚未开始',
-            },
-            { label: '下一个字', value: `第 ${state.picked.length + 1} / 4 个字` },
-            { label: '点满后', value: '对该组执行 quarterRound，更新矩阵与扩散热图' },
+            { label: '本步输入', value: '写出本组 4 个下标（按 QR 顺序，0–15，空格分隔）' },
+            { label: '规则', value: '列轮取同一列的 4 个字；对角轮取同一斜线的 4 个字' },
+            { label: '提交后', value: '立刻对该组执行 quarterRound，更新矩阵与扩散热图' },
           ]
         : [
             { label: '当前指令', value: '双轮已执行完毕' },

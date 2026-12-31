@@ -36,7 +36,6 @@ export interface S3State extends SignalState {
 
 export type S3Op =
   | { readonly kind: 'toggleFlip'; readonly values?: readonly number[] }
-  | { readonly kind: 'switchMode'; readonly mode: S3Mode }
   | { readonly kind: 'tap'; readonly k: number }
   | { readonly kind: 'commit'; readonly value: number }
   | { readonly kind: 'reverse' }
@@ -143,14 +142,25 @@ function activeOutputs(state: S3State): readonly number[] {
 function commitOutput(state: S3State, value: number): S3State {
   const outputs = [...activeOutputs(state), value]
   const done = state.n + 1 >= s3OutputCount(state)
-  const nextPhase = done ? (state.mode === 'conv' ? 1 : 3) : state.phase
+  if (done && state.mode === 'conv') {
+    // 卷积走完直接进相关模式：h 不翻转、窗口归零。没有单独的「切模式」按钮可点。
+    return {
+      ...state,
+      convOutputs: outputs,
+      mode: 'corr',
+      flipped: false,
+      n: 0,
+      tapped: [],
+      phase: 2,
+    }
+  }
   return {
     ...state,
     convOutputs: state.mode === 'conv' ? outputs : state.convOutputs,
     corrOutputs: state.mode === 'corr' ? outputs : state.corrOutputs,
     n: state.n + 1,
     tapped: [],
-    phase: nextPhase,
+    phase: done ? 3 : state.phase,
   }
 }
 
@@ -164,7 +174,6 @@ export const s3Convolution: Machine<S3State, S3Op, void> = {
   legal(state) {
     if (state.finished) return []
     if (state.phase === 0) return [{ kind: 'toggleFlip' }, { kind: 'tap' }, { kind: 'commit' }]
-    if (state.phase === 1) return [{ kind: 'switchMode' }]
     if (state.phase === 2) return [{ kind: 'tap' }, { kind: 'commit' }]
     return [{ kind: 'reverse' }]
   },
@@ -173,7 +182,6 @@ export const s3Convolution: Machine<S3State, S3Op, void> = {
     if (state.finished) return null
     if (state.phase === 0 && !state.flipped)
       return { kind: 'toggleFlip', values: [...state.h].reverse() }
-    if (state.phase === 1) return { kind: 'switchMode', mode: 'corr' }
     if (state.phase === 0 || state.phase === 2) {
       const m = state.h.length
       const nextTap = Array.from({ length: m }, (_, k) => k).find((k) => !state.tapped.includes(k))
@@ -204,19 +212,6 @@ export const s3Convolution: Machine<S3State, S3Op, void> = {
         )
       }
       return ok({ ...state, flipped: !state.flipped })
-    }
-
-    if (op.kind === 'switchMode') {
-      if (state.phase !== 1) return fail(state, '卷积还没做完，先别切换')
-      if (op.mode !== 'corr') return fail(state, '下一步是比较相关')
-      return ok({
-        ...state,
-        mode: 'corr',
-        flipped: false,
-        n: 0,
-        tapped: [],
-        phase: 2,
-      })
     }
 
     if (state.phase === 0 && !state.flipped) {

@@ -6,6 +6,7 @@ import { p2ExpectedPcgLane, p2Pcg } from '../src/chapters/lab/p2'
 import { p3ExpectedRecovered, p3ExpectedTempered, p3Mt } from '../src/chapters/lab/p3'
 import { p4Csprng, p4ExpectedFirstStream, p4Word } from '../src/chapters/lab/p4'
 import { ASSIST_GUIDED, runToEnd } from '../src/core/machine'
+import { SBOX } from '../src/domains/aes/sbox'
 import { chachaRounds, inverseChachaRounds, sboxCacheLine } from '../src/domains/chacha'
 import { lcgNext, pcgOutput, temper } from '../src/domains/prng'
 
@@ -17,16 +18,18 @@ describe('C2 · 双轮调度器', () => {
       const state = c2Scheduler.init(seed, ASSIST_GUIDED)
       const run = runToEnd(c2Scheduler, state)
       expect(run.ok).toBe(true)
-      expect(run.ops).toHaveLength(32)
+      expect(run.ops).toHaveLength(8)
       const final = run.states.at(-1)
       expect(final?.words).toEqual(c2ExpectedWords(state))
       expect(final?.delegatedGroups).toBe(0)
     }
   })
 
-  it('点错组或点错顺序被拒绝', () => {
+  it('一组下标写够 4 个才提交，写错第一个字就被拒绝', () => {
     const state = c2Scheduler.init('machine', ASSIST_GUIDED)
-    const wrong = c2Scheduler.step(state, { kind: 'pick', index: 5 })
+    const short = c2Scheduler.step(state, { kind: 'pickGroup', indices: [0, 4] })
+    expect(short.ok).toBe(false)
+    const wrong = c2Scheduler.step(state, { kind: 'pickGroup', indices: [5, 0, 0, 0] })
     expect(wrong.ok).toBe(false)
     if (!wrong.ok) expect(wrong.state.mistakes).toBe(1)
   })
@@ -103,9 +106,26 @@ describe('C4 · 缓存时序审计员', () => {
   it('缓存行算错被拒绝', () => {
     const state = c4Audit.init('machine', ASSIST_GUIDED)
     const expected = sboxCacheLine(state.indices[0] as number)
-    const result = c4Audit.step(state, { kind: 'lookup', line: (expected + 1) % 4 })
+    const result = c4Audit.step(state, {
+      kind: 'lookup',
+      line: (expected + 1) % 4,
+      value: SBOX[state.indices[0] as number] as number,
+    })
     expect(result.ok).toBe(false)
     if (!result.ok) expect(result.state.cursor).toBe(0)
+  })
+  it('S-box 读出的字节填错被拒绝，且报错不给正确字节', () => {
+    const state = c4Audit.init('machine', ASSIST_GUIDED)
+    const op = c4Audit.expected(state)
+    if (op?.kind !== 'lookup') throw new Error('expected lookup')
+    const index = state.indices[0] as number
+    const wrongValue = ((SBOX[index] as number) + 1) & 0xff
+    const wrong = c4Audit.step(state, { kind: 'lookup', line: op.line, value: wrongValue })
+    expect(wrong.ok).toBe(false)
+    if (!wrong.ok) {
+      expect(wrong.state.cursor).toBe(0)
+      expect(wrong.misstep.message).not.toContain((SBOX[index] as number).toString(16))
+    }
   })
 })
 

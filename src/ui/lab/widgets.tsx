@@ -180,6 +180,56 @@ export function ByteRibbon({
   )
 }
 
+/** 整数序列输入：空格整理成下标序列，回车即提交（C2 一组 4 个下标用） */
+export function NumberListInput({
+  onSubmit,
+  label,
+  placeholder = '四个 0–15 的整数',
+  disabled = false,
+  autoFocus = false,
+}: {
+  readonly onSubmit: (values: readonly number[]) => void
+  readonly label: string
+  readonly placeholder?: string
+  readonly disabled?: boolean
+  readonly autoFocus?: boolean
+}) {
+  const [text, setText] = useState('')
+  const ref = useRef<HTMLInputElement>(null)
+  useEffect(() => {
+    if (autoFocus) ref.current?.focus()
+  }, [autoFocus])
+  const values = (text.match(/-?\d+/g) ?? []).map((part) => Number.parseInt(part, 10))
+  return (
+    <form
+      className="lab-hex-form"
+      onSubmit={(event) => {
+        event.preventDefault()
+        if (values.length === 0 || disabled) return
+        onSubmit(values)
+        setText('')
+      }}
+    >
+      <label className="hex-field">
+        <span>{label}</span>
+        <input
+          ref={ref}
+          className="hex-input hex-input-wide"
+          value={text}
+          placeholder={placeholder}
+          spellCheck={false}
+          inputMode="text"
+          disabled={disabled}
+          onChange={(event) => setText(event.target.value.replace(/[^0-9,\s-]/g, ''))}
+        />
+      </label>
+      <button type="submit" className="btn btn-primary" disabled={values.length === 0 || disabled}>
+        写入这一组
+      </button>
+    </form>
+  )
+}
+
 /** 8 位十六进制输入，回车即提交 */
 export function Hex32Input({
   onSubmit,

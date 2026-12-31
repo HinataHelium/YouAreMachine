@@ -45,35 +45,6 @@ function S3Stage({ level }: { level: SignalDriver<S3State, S3Op> }) {
     if (level.run({ kind: 'commit', value: sum })) setSum(0)
   }
 
-  if (state.phase === 1) {
-    return (
-      <div className="task-card">
-        <div className="task-head">
-          <span className="task-index">卷积完成</span>
-          <h3>同一组数，h 不翻转，再做一遍</h3>
-        </div>
-        <div className="sig-chip-row">
-          <span className="sig-chip">x = [{state.x.join(', ')}]</span>
-          <span className="sig-chip">h = [{state.h.join(', ')}]</span>
-          <span className="sig-chip sig-chip-ok">y = [{state.convOutputs.join(', ')}]</span>
-        </div>
-        <p className="hint">
-          卷积把 h 翻转后滑过 x；相关不翻转。同一组 x、h，结果会不一样 ——
-          这就是"系统响应"和"相似度"的区别。
-        </p>
-        <div className="op-row">
-          <button
-            type="button"
-            className="btn btn-primary"
-            onClick={() => level.run({ kind: 'switchMode', mode: 'corr' })}
-          >
-            切到相关模式
-          </button>
-        </div>
-      </div>
-    )
-  }
-
   if (state.phase === 3) {
     return (
       <div className="task-card">
@@ -161,12 +132,12 @@ function S3Stage({ level }: { level: SignalDriver<S3State, S3Op> }) {
           label: `x[${tap.xIndex}] · h[${tap.k}]`,
           value: tap.xValue,
           coefficient: tap.coefficient,
-          product: tap.product,
+          product: null,
           tapped: tap.tapped,
         }))}
         onTap={(id) => level.run({ kind: 'tap', k: Number(id.replace('tap-', '')) })}
         sum={null}
-        caption="点每个抽头做一次乘加；乘积会显示在格子里，总和由你算。"
+        caption="点每个抽头做一次乘加：乘积不显示，自己在草稿纸上乘完再加，把总和写进输出。"
       />
 
       <div className="sig-write">
