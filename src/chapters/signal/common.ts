@@ -19,6 +19,8 @@ export interface SignalMeta {
   readonly role: string
   readonly intro: string
   readonly minutes: number
+  /** 外壳左上角的板块名，默认"信号世界"；语音处理子板块写"信号世界 · 语音处理" */
+  readonly series?: string
 }
 
 export interface PhaseInfo {

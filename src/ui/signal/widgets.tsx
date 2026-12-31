@@ -100,6 +100,52 @@ export function NumberListField({
   )
 }
 
+/** 小数序列输入：空白或逗号分隔，例如对数能量「5.49 6.24 ...」 */
+export function FloatListField({
+  label,
+  placeholder,
+  button,
+  onSubmit,
+  disabled = false,
+}: {
+  readonly label: string
+  readonly placeholder?: string
+  readonly button: string
+  readonly onSubmit: (values: readonly number[]) => void
+  readonly disabled?: boolean
+}) {
+  const [text, setText] = useState('')
+  const values = (text.match(/-?\d+(?:\.\d+)?/g) ?? []).map((part) => Number.parseFloat(part))
+  const ready = values.length > 0
+  return (
+    <form
+      className="lab-hex-form"
+      onSubmit={(event) => {
+        event.preventDefault()
+        if (!ready || disabled) return
+        onSubmit(values)
+        setText('')
+      }}
+    >
+      <label className="hex-field">
+        <span>{label}</span>
+        <input
+          className="hex-input hex-input-wide"
+          value={text}
+          placeholder={placeholder}
+          spellCheck={false}
+          inputMode="decimal"
+          disabled={disabled}
+          onChange={(event) => setText(event.target.value.replace(/[^0-9.,\s-]/g, ''))}
+        />
+      </label>
+      <button type="submit" className="btn btn-primary" disabled={!ready || disabled}>
+        {button}
+      </button>
+    </form>
+  )
+}
+
 export function Stepper({
   label,
   value,

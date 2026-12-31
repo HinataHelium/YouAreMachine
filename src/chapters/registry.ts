@@ -6,6 +6,7 @@
  */
 
 import { SIGNAL_LEVELS } from './signal'
+import { SPEECH_LEVELS } from './speech'
 
 export type BoardId = 'crypto' | 'net' | 'sys' | 'lang' | 'signal' | 'speech' | 'ai' | 'rec'
 
@@ -428,52 +429,16 @@ export const LEVELS: readonly LevelEntry[] = [
     minutes: level.minutes,
     ready: true,
   })),
-  // ---- 信号世界 · 语音处理（子板块，规划中）----
-  {
-    id: 'v0',
-    board: 'speech',
-    code: 'V0',
-    title: '谐波与基频',
-    tagline: '声带脉冲串的频谱是基频的整数倍谐波',
-    minutes: 12,
-    ready: false,
-  },
-  {
-    id: 'v1',
-    board: 'speech',
-    code: 'V1',
-    title: '共振峰',
-    tagline: '声道滤波器的极点决定的包络峰',
-    minutes: 12,
-    ready: false,
-  },
-  {
-    id: 'v2',
-    board: 'speech',
-    code: 'V2',
-    title: '倒谱包络',
-    tagline: '把声源与声道分离开',
-    minutes: 12,
-    ready: false,
-  },
-  {
-    id: 'v3',
-    board: 'speech',
-    code: 'V3',
-    title: 'Mel 滤波器组',
-    tagline: '按听觉刻度给频谱分带',
-    minutes: 12,
-    ready: false,
-  },
-  {
-    id: 'v4',
-    board: 'speech',
-    code: 'V4',
-    title: 'MFCC',
-    tagline: 'log 能量 + DCT，得到倒谱系数',
-    minutes: 15,
-    ready: false,
-  },
+  // ---- 信号世界 · 语音处理（子板块）----
+  ...SPEECH_LEVELS.map((level) => ({
+    id: level.id,
+    board: 'speech' as const,
+    code: level.code,
+    title: level.title,
+    tagline: level.role,
+    minutes: level.minutes,
+    ready: true,
+  })),
   // ---- 推荐算法 ----
   {
     id: 'm0',

@@ -44,6 +44,7 @@ import {
   S7Level,
   S8Level,
 } from '../src/ui/SignalLevels'
+import { V0Level, V1Level, V2Level, V3Level, V4Level } from '../src/ui/SpeechLevels'
 import { Recap } from '../src/ui/shared'
 
 /**
@@ -75,6 +76,7 @@ describe('界面渲染', () => {
     const html = plain(renderToString(<App />))
     expect(html).toContain('信号世界')
     expect(html).toContain('语音处理')
+    expect(html).toContain('5 / 5 可玩')
     expect(html).toContain('AI')
     expect(html).toContain('关卡全览')
     expect(html).toContain('board-panel')
@@ -237,6 +239,36 @@ describe('界面渲染', () => {
     expect(countMatches(s8, /class="sig-phase[ "]/g)).toBe(10)
     expect(s8).toContain('采样 64 点')
     expect(count(s8, 'sig-scope-button')).toBe(0)
+  })
+
+  it('V0–V4：语音处理子板块五关都能渲染，第一屏是手算输入', () => {
+    const v0 = plain(renderToString(<V0Level onExit={() => {}} />))
+    expect(v0).toContain('信号世界 · 语音处理 · V0')
+    expect(v0).toContain('谐波与基频')
+    expect(v0).toContain('你是一台谐波合成器的控制单元')
+    expect(v0).toContain('基频 f0 / Hz')
+    expect(v0).not.toContain('>查看<')
+
+    const v1 = plain(renderToString(<V1Level onExit={() => {}} />))
+    expect(v1).toContain('共振峰')
+    expect(v1).toContain('二阶共振器')
+    expect(v1).toContain('极点半径 r（小数）')
+    expect(v1).toContain('余弦查表')
+
+    const v2 = plain(renderToString(<V2Level onExit={() => {}} />))
+    expect(v2).toContain('倒谱包络')
+    expect(v2).toContain('同态解卷积')
+    expect(v2).toContain('基音周期 T（样本数）')
+
+    const v3 = plain(renderToString(<V3Level onExit={() => {}} />))
+    expect(v3).toContain('Mel 滤波器组')
+    expect(v3).toContain('把 1000 Hz 压到 Mel 刻度上')
+    expect(v3).toContain('mel(1000)')
+
+    const v4 = plain(renderToString(<V4Level onExit={() => {}} />))
+    expect(v4).toContain('MFCC')
+    expect(v4).toContain('把 8 个频带能量逐个取自然对数')
+    expect(v4).toContain('能量 E[k]')
   })
 
   it('信号关卡的后半段（编码、相关、调系数、蝶形、倒谱、综合链）也能渲染', () => {
@@ -452,7 +484,8 @@ describe('界面渲染', () => {
     expect(bare).not.toContain('回主页')
 
     expect(nextScreenOf('a0')).toEqual({ screen: 'a1', label: 'A1 GF(2⁸) 实验室' })
-    expect(nextScreenOf('s8')).toBeNull()
+    expect(nextScreenOf('s8')).toEqual({ screen: 'v0', label: 'V0 谐波与基频' })
+    expect(nextScreenOf('v4')).toBeNull()
   })
 })
 

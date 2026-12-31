@@ -35,6 +35,7 @@ import {
   S7Level,
   S8Level,
 } from './ui/SignalLevels'
+import { V0Level, V1Level, V2Level, V3Level, V4Level } from './ui/SpeechLevels'
 
 type Screen =
   | 'home'
@@ -67,6 +68,11 @@ type Screen =
   | 's6'
   | 's7'
   | 's8'
+  | 'v0'
+  | 'v1'
+  | 'v2'
+  | 'v3'
+  | 'v4'
 
 const LEVEL_SCREENS = [
   'a0',
@@ -98,6 +104,11 @@ const LEVEL_SCREENS = [
   's6',
   's7',
   's8',
+  'v0',
+  'v1',
+  'v2',
+  'v3',
+  'v4',
 ] as const
 
 export function nextScreenOf(screen: Screen): { screen: Screen; label: string } | null {
@@ -156,6 +167,11 @@ export default function App() {
         {screen === 's6' ? <S6Level onExit={() => setScreen('home')} /> : null}
         {screen === 's7' ? <S7Level onExit={() => setScreen('home')} /> : null}
         {screen === 's8' ? <S8Level onExit={() => setScreen('home')} /> : null}
+        {screen === 'v0' ? <V0Level onExit={() => setScreen('home')} /> : null}
+        {screen === 'v1' ? <V1Level onExit={() => setScreen('home')} /> : null}
+        {screen === 'v2' ? <V2Level onExit={() => setScreen('home')} /> : null}
+        {screen === 'v3' ? <V3Level onExit={() => setScreen('home')} /> : null}
+        {screen === 'v4' ? <V4Level onExit={() => setScreen('home')} /> : null}
       </main>
     </LevelNavContext.Provider>
   )

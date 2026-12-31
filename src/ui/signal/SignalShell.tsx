@@ -45,7 +45,9 @@ export function SignalShell<S extends SignalState, O extends Op>({
     <section className="level sig-shell">
       <header className="level-head">
         <div>
-          <p className="eyebrow">信号世界 · {meta.code}</p>
+          <p className="eyebrow">
+            {meta.series ?? '信号世界'} · {meta.code}
+          </p>
           <h2>{meta.title}</h2>
           <p className="sig-role">{meta.role}</p>
           <p className="hint">{meta.intro}</p>
