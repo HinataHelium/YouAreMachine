@@ -7,6 +7,7 @@
 
 import { LANG_LEVELS } from './lang'
 import { NET_LEVELS } from './net'
+import { REC_LEVELS } from './rec'
 import { SIGNAL_LEVELS } from './signal'
 import { SPEECH_LEVELS } from './speech'
 import { SYS_LEVELS } from './sys'
@@ -353,78 +354,15 @@ export const LEVELS: readonly LevelEntry[] = [
     ready: true,
   })),
   // ---- 推荐算法 ----
-  {
-    id: 'm0',
-    board: 'rec',
-    code: 'M0',
-    title: '相似度',
-    tagline: '余弦与 Jaccard',
-    minutes: 8,
-    ready: false,
-  },
-  {
-    id: 'm1',
-    board: 'rec',
-    code: 'M1',
-    title: '用户协同过滤',
-    tagline: '找邻居、加权预测',
-    minutes: 12,
-    ready: false,
-  },
-  {
-    id: 'm2',
-    board: 'rec',
-    code: 'M2',
-    title: '物品协同过滤',
-    tagline: 'item-item 比 user-user 更稳',
-    minutes: 12,
-    ready: false,
-  },
-  {
-    id: 'm3',
-    board: 'rec',
-    code: 'M3',
-    title: '矩阵分解',
-    tagline: '隐因子就是两个向量的点积',
-    minutes: 10,
-    ready: false,
-  },
-  {
-    id: 'm4',
-    board: 'rec',
-    code: 'M4',
-    title: '梯度下降',
-    tagline: '误差 → 更新一步',
-    minutes: 12,
-    ready: false,
-  },
-  {
-    id: 'm5',
-    board: 'rec',
-    code: 'M5',
-    title: 'BPR',
-    tagline: '只要求正样本排在负样本前面',
-    minutes: 12,
-    ready: false,
-  },
-  {
-    id: 'm6',
-    board: 'rec',
-    code: 'M6',
-    title: 'NDCG',
-    tagline: 'top-k 要按 log 打折',
-    minutes: 10,
-    ready: false,
-  },
-  {
-    id: 'm7',
-    board: 'rec',
-    code: 'M7',
-    title: '工程陷阱',
-    tagline: '冷启动 · 位置偏差 · 反馈循环',
-    minutes: 12,
-    ready: false,
-  },
+  ...REC_LEVELS.map((level) => ({
+    id: level.id,
+    board: 'rec' as const,
+    code: level.code,
+    title: level.title,
+    tagline: level.role,
+    minutes: level.minutes,
+    ready: true,
+  })),
   // ---- AI ----
   {
     id: 't0',

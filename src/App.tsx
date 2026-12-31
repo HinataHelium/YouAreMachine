@@ -27,6 +27,16 @@ import { L0Level, L1Level, L2Level, L3Level } from './ui/LangLevels'
 import { N0Level, N1Level, N2Level, N3Level, N4Level } from './ui/NetLevels'
 import { type LevelNav, LevelNavContext } from './ui/nav'
 import {
+  M0Level,
+  M1Level,
+  M2Level,
+  M3Level,
+  M4Level,
+  M5Level,
+  M6Level,
+  M7Level,
+} from './ui/RecLevels'
+import {
   S0Level,
   S1Level,
   S2Level,
@@ -89,6 +99,14 @@ type Screen =
   | 'l1'
   | 'l2'
   | 'l3'
+  | 'm0'
+  | 'm1'
+  | 'm2'
+  | 'm3'
+  | 'm4'
+  | 'm5'
+  | 'm6'
+  | 'm7'
 
 const LEVEL_SCREENS = [
   'a0',
@@ -138,6 +156,14 @@ const LEVEL_SCREENS = [
   'l1',
   'l2',
   'l3',
+  'm0',
+  'm1',
+  'm2',
+  'm3',
+  'm4',
+  'm5',
+  'm6',
+  'm7',
 ] as const
 
 export function nextScreenOf(screen: Screen): { screen: Screen; label: string } | null {
@@ -214,6 +240,14 @@ export default function App() {
         {screen === 'l1' ? <L1Level onExit={() => setScreen('home')} /> : null}
         {screen === 'l2' ? <L2Level onExit={() => setScreen('home')} /> : null}
         {screen === 'l3' ? <L3Level onExit={() => setScreen('home')} /> : null}
+        {screen === 'm0' ? <M0Level onExit={() => setScreen('home')} /> : null}
+        {screen === 'm1' ? <M1Level onExit={() => setScreen('home')} /> : null}
+        {screen === 'm2' ? <M2Level onExit={() => setScreen('home')} /> : null}
+        {screen === 'm3' ? <M3Level onExit={() => setScreen('home')} /> : null}
+        {screen === 'm4' ? <M4Level onExit={() => setScreen('home')} /> : null}
+        {screen === 'm5' ? <M5Level onExit={() => setScreen('home')} /> : null}
+        {screen === 'm6' ? <M6Level onExit={() => setScreen('home')} /> : null}
+        {screen === 'm7' ? <M7Level onExit={() => setScreen('home')} /> : null}
       </main>
     </LevelNavContext.Provider>
   )

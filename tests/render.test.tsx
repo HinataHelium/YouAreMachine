@@ -36,6 +36,16 @@ import { L0Level, L1Level, L2Level, L3Level } from '../src/ui/LangLevels'
 import { N0Level, N1Level, N2Level, N3Level, N4Level } from '../src/ui/NetLevels'
 import { LevelNavContext } from '../src/ui/nav'
 import {
+  M0Level,
+  M1Level,
+  M2Level,
+  M3Level,
+  M4Level,
+  M5Level,
+  M6Level,
+  M7Level,
+} from '../src/ui/RecLevels'
+import {
   S0Level,
   S1Level,
   S2Level,
@@ -363,6 +373,51 @@ describe('界面渲染', () => {
     expect(l3).toContain('token 流')
   })
 
+  it('M0–M7：推荐算法八关都能渲染，第一屏就是要手写的字段', () => {
+    const m0 = plain(renderToString(<M0Level onExit={() => {}} />))
+    expect(m0).toContain('推荐算法 · M0')
+    expect(m0).toContain('相似度')
+    expect(m0).toContain('把余弦与 Jaccard 拆成整数部件')
+    expect(m0).toContain('点积')
+
+    const m1 = plain(renderToString(<M1Level onExit={() => {}} />))
+    expect(m1).toContain('推荐算法 · M1')
+    expect(m1).toContain('用户协同过滤')
+    expect(m1).toContain('邻居用户编号')
+
+    const m2 = plain(renderToString(<M2Level onExit={() => {}} />))
+    expect(m2).toContain('推荐算法 · M2')
+    expect(m2).toContain('物品协同过滤')
+    expect(m2).toContain('邻居物品编号')
+
+    const m3 = plain(renderToString(<M3Level onExit={() => {}} />))
+    expect(m3).toContain('推荐算法 · M3')
+    expect(m3).toContain('矩阵分解')
+    expect(m3).toContain('只会点积的预测器')
+
+    const m4 = plain(renderToString(<M4Level onExit={() => {}} />))
+    expect(m4).toContain('推荐算法 · M4')
+    expect(m4).toContain('梯度下降')
+    expect(m4).toContain('误差 e = r − p·q')
+
+    const m5 = plain(renderToString(<M5Level onExit={() => {}} />))
+    expect(m5).toContain('推荐算法 · M5')
+    expect(m5).toContain('BPR')
+    expect(m5).toContain('正样本要排在负样本前面')
+    expect(m5).toContain('σ(x)')
+
+    const m6 = plain(renderToString(<M6Level onExit={() => {}} />))
+    expect(m6).toContain('推荐算法 · M6')
+    expect(m6).toContain('NDCG')
+    expect(m6).toContain('log2(k+1)')
+
+    const m7 = plain(renderToString(<M7Level onExit={() => {}} />))
+    expect(m7).toContain('推荐算法 · M7')
+    expect(m7).toContain('工程陷阱')
+    expect(m7).toContain('全库平均分')
+    expect(m7).toContain('反馈循环')
+  })
+
   it('信号关卡的后半段（编码、相关、调系数、蝶形、倒谱、综合链）也能渲染', () => {
     const restoreS2 = withSignalState(s2Quantize, (state) => state.phase === 1)
     try {
@@ -580,7 +635,8 @@ describe('界面渲染', () => {
     expect(nextScreenOf('v4')).toEqual({ screen: 'n0', label: 'N0 三次握手' })
     expect(nextScreenOf('n4')).toEqual({ screen: 'k0', label: 'K0 陷入内核' })
     expect(nextScreenOf('k3')).toEqual({ screen: 'l0', label: 'L0 子集构造' })
-    expect(nextScreenOf('l3')).toBeNull()
+    expect(nextScreenOf('l3')).toEqual({ screen: 'm0', label: 'M0 相似度' })
+    expect(nextScreenOf('m7')).toBeNull()
   })
 })
 
