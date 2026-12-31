@@ -193,18 +193,19 @@ export const v2EnvelopeLevel: Machine<V2State, V2Op, void> = {
     if (state.phase === 2) {
       if (op.kind !== 'envelope') return fail(state, '现在手算包络在两个 bin 上的值')
       const env = v2Envelope(state)
-      const expected = [env[0] as number, env[V2_N / 4] as number]
+      const expected0 = env[0] as number
+      const expected1 = env[V2_N / 4] as number
       if (
         op.values.length !== 2 ||
-        Math.abs((op.values[0] as number) - expected[0]!) > 0.02 ||
-        Math.abs((op.values[1] as number) - expected[1]!) > 0.02
+        Math.abs((op.values[0] as number) - expected0) > 0.02 ||
+        Math.abs((op.values[1] as number) - expected1) > 0.02
       ) {
         return fail(
           state,
           `logH[k] = c[0] + 2·Σ_{q=1..${state.lifter}} c[q]·cos(2πqk/N)。k = 0 时所有 cos = 1；k = ${V2_N / 4} 时 cos(πq/2) 按 0, −1, 0, 1 循环。c 的值见倒谱表。`,
         )
       }
-      return ok({ ...state, envelopeValues: [...expected], phase: 3 })
+      return ok({ ...state, envelopeValues: [expected0, expected1], phase: 3 })
     }
 
     if (state.phase === 3) {
