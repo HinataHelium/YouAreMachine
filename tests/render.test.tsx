@@ -71,13 +71,23 @@ describe('界面渲染', () => {
     expect(html.indexOf('游玩声明')).toBeLessThan(html.indexOf('信号世界'))
   })
 
-  it('首页：六个板块概览，规划中的关卡以坑位形式列出', () => {
+  it('首页：板块可点选，一次只显示一个板块的关卡；关卡卡片带主题封面', () => {
     const html = plain(renderToString(<App />))
     expect(html).toContain('信号世界')
+    expect(html).toContain('语音处理')
     expect(html).toContain('AI')
-    expect(html).toContain('规划中的')
-    expect(count(html, 'class="card')).toBe(7)
-    expect(count(html, 'planned-chip')).toBeGreaterThan(30)
+    expect(html).toContain('关卡全览')
+    expect(html).toContain('board-panel')
+    expect(count(html, 'class="card')).toBe(8)
+    // 默认只显示被选中的密码学板块的关卡，不把全部关卡堆在一起
+    expect(html).toContain('成为字节')
+    expect(html).not.toContain('采样与混叠')
+    // 封面：主题名 + 板块属性
+    expect(html).toContain('level-cover')
+    expect(html).toContain('level-cover-theme')
+    expect(count(html, 'data-board="crypto"')).toBeGreaterThanOrEqual(20)
+    // 规划中的关卡以坑位列在板块面板里
+    expect(count(html, 'class="planned-chip"')).toBe(7)
   })
 
   it('首页：AES 自检徽章显示与 FIPS-197 一致', () => {

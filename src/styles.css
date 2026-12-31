@@ -3783,3 +3783,139 @@ button.sig-delay-cell:hover:not(:disabled) {
   height: 100%;
   background: rgba(240, 180, 41, 0.65);
 }
+
+/* ---------- 板块选择 / 关卡封面 ---------- */
+
+.boards-head {
+  align-items: center;
+}
+
+.card-pick {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 2px;
+  text-align: left;
+  color: inherit;
+  font-family: inherit;
+  cursor: pointer;
+  transition:
+    border-color 120ms ease,
+    background 120ms ease;
+}
+
+.card-pick:hover {
+  border-color: var(--cyan);
+}
+
+.card-pick.is-picked {
+  border-color: var(--cyan);
+  background: linear-gradient(160deg, rgba(14, 44, 56, 0.95), rgba(5, 15, 22, 0.95));
+}
+
+.card-pick.is-picked .tag {
+  color: var(--cyan);
+  border-color: rgba(79, 227, 208, 0.45);
+}
+
+/* 子板块：挂在父板块下面，用虚线边框区别于主板块 */
+.card-child {
+  border-style: dashed;
+  margin-left: 10px;
+}
+
+.card-child h2::before {
+  content: "└ ";
+  color: var(--ink-dim);
+}
+
+.board-panel {
+  border: 1px solid var(--line);
+  background: rgba(6, 19, 27, 0.55);
+  padding: 18px 20px;
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+}
+
+.board-planned {
+  margin-top: 2px;
+}
+
+.level-card {
+  padding: 0;
+  overflow: hidden;
+  gap: 0;
+}
+
+.level-body {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 2px;
+  padding: 10px 13px 12px;
+  width: 100%;
+}
+
+/* 封面：板块主题色 + 关卡字母 + 主题名 */
+.level-cover {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  width: 100%;
+  padding: 10px 12px;
+  border-bottom: 1px solid var(--line-soft);
+  background: linear-gradient(120deg, rgba(79, 227, 208, 0.16), rgba(7, 29, 41, 0));
+}
+
+.level-cover-glyph {
+  font-size: 22px;
+  font-weight: 700;
+  letter-spacing: 0.06em;
+  line-height: 1;
+  color: var(--ink);
+}
+
+.level-cover-theme {
+  font-size: 10px;
+  letter-spacing: 0.18em;
+  color: var(--ink-dim);
+  text-transform: uppercase;
+}
+
+.level-card[data-board="crypto"] .level-cover {
+  background: linear-gradient(120deg, rgba(240, 180, 41, 0.24), rgba(7, 29, 41, 0));
+}
+
+.level-card[data-board="crypto"] .level-cover-glyph {
+  color: var(--amber);
+}
+
+.level-card[data-board="signal"] .level-cover {
+  background: linear-gradient(120deg, rgba(79, 227, 208, 0.26), rgba(7, 29, 41, 0));
+}
+
+.level-card[data-board="speech"] .level-cover {
+  background: linear-gradient(120deg, rgba(125, 160, 255, 0.26), rgba(7, 29, 41, 0));
+}
+
+.level-card[data-board="net"] .level-cover {
+  background: linear-gradient(120deg, rgba(110, 200, 255, 0.24), rgba(7, 29, 41, 0));
+}
+
+.level-card[data-board="sys"] .level-cover {
+  background: linear-gradient(120deg, rgba(255, 140, 110, 0.22), rgba(7, 29, 41, 0));
+}
+
+.level-card[data-board="lang"] .level-cover {
+  background: linear-gradient(120deg, rgba(170, 240, 120, 0.2), rgba(7, 29, 41, 0));
+}
+
+.level-card[data-board="ai"] .level-cover {
+  background: linear-gradient(120deg, rgba(210, 140, 255, 0.22), rgba(7, 29, 41, 0));
+}
+
+.level-card[data-board="rec"] .level-cover {
+  background: linear-gradient(120deg, rgba(255, 210, 100, 0.2), rgba(7, 29, 41, 0));
+}

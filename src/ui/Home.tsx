@@ -18,9 +18,12 @@ type Demo =
 export function Home({ onOpen }: { onOpen: (id: string) => void }) {
   const [keyText, setKeyText] = useState(FIPS_B.key)
   const [plainText, setPlainText] = useState(FIPS_B.plaintext)
+  const [activeBoard, setActiveBoard] = useState<BoardId>('crypto')
+  const [showAll, setShowAll] = useState(false)
 
   const ready = LEVELS.filter((level) => level.ready)
   const planned = LEVELS.filter((level) => !level.ready)
+  const active = BOARDS.find((board) => board.id === activeBoard) ?? BOARDS[0]
 
   const demo = useMemo<Demo>(() => {
     try {
@@ -38,6 +41,11 @@ export function Home({ onOpen }: { onOpen: (id: string) => void }) {
     }
   }, [keyText, plainText])
 
+  function pickBoard(id: BoardId) {
+    setActiveBoard(id)
+    setShowAll(false)
+  }
+
   return (
     <>
       <header className="hero">
@@ -51,70 +59,94 @@ export function Home({ onOpen }: { onOpen: (id: string) => void }) {
 
       <Notice />
 
+      <div className="section-head boards-head">
+        <div>
+          <p className="eyebrow">选板块</p>
+          <h2>{showAll ? '关卡全览' : `点一个板块，看它的关卡 · ${active.name}`}</h2>
+        </div>
+        <button
+          type="button"
+          className={showAll ? 'btn btn-primary' : 'btn'}
+          onClick={() => setShowAll((value) => !value)}
+        >
+          {showAll ? '收起，回到板块视图' : '关卡全览'}
+        </button>
+      </div>
+
       <section className="boards">
         {BOARDS.map((board) => {
           const levels = levelsOfBoard(board.id)
           const done = levels.filter((level) => level.ready).length
+          const selected = !showAll && board.id === activeBoard
           return (
-            <article key={board.id} className={done > 0 ? 'card card-hot' : 'card'}>
+            <button
+              key={board.id}
+              type="button"
+              className={[
+                'card',
+                'card-pick',
+                done > 0 ? 'card-hot' : '',
+                selected ? 'is-picked' : '',
+                board.parent ? 'card-child' : '',
+              ]
+                .filter(Boolean)
+                .join(' ')}
+              data-board={board.id}
+              aria-pressed={selected}
+              onClick={() => pickBoard(board.id)}
+            >
               <h2>{board.name}</h2>
               <p>{board.detail}</p>
               <span className="tag">
                 {done > 0 ? `${done} / ${levels.length} 可玩` : `${levels.length} 关规划中`}
               </span>
-            </article>
+            </button>
           )
         })}
       </section>
 
-      <section>
-        <div className="section-head">
-          <h2>现在能玩</h2>
-          <p className="hint">
-            {ready.length} 关 · 全部是逐层推进的"你是机器"，没有一道选择题混在里面
-          </p>
-        </div>
-        <div className="levels">
-          {ready.map((level) => (
-            <button
-              key={level.id}
-              type="button"
-              className="level-card level-card-ready"
-              onClick={() => onOpen(level.id)}
-            >
-              <span className="level-code">
-                {level.code} · {boardName(level.board)}
-              </span>
-              <span className="level-title">{level.title}</span>
-              <span className="level-tagline">{level.tagline}</span>
-              <span className="level-meta">约 {level.minutes} 分钟</span>
-            </button>
-          ))}
-        </div>
-      </section>
+      {showAll ? (
+        <>
+          <section>
+            <div className="section-head">
+              <h2>现在能玩</h2>
+              <p className="hint">
+                {ready.length} 关 · 全部是逐层推进的"你是机器"，没有一道选择题混在里面
+              </p>
+            </div>
+            <div className="levels">
+              {ready.map((level) => (
+                <LevelCard key={level.id} level={level} onOpen={onOpen} />
+              ))}
+            </div>
+          </section>
 
-      <details className="planned">
-        <summary>规划中的 {planned.length} 关（点开看坑位）</summary>
-        <div className="planned-body">
-          {BOARDS.map((board) => {
-            const levels = levelsOfBoard(board.id).filter((level) => !level.ready)
-            if (levels.length === 0) return null
-            return (
-              <div key={board.id} className="planned-group">
-                <span className="planned-board">{board.name}</span>
-                <div className="planned-chips">
-                  {levels.map((level) => (
-                    <span key={level.id} className="planned-chip" title={level.tagline}>
-                      <b>{level.code}</b>
-                      {level.title}
-                    </span>
-                  ))}
-                </div>
-              </div>
-            )
-          })}
-        </div>
-      </details>
+          <details className="planned" open>
+            <summary>规划中的 {planned.length} 关（点开看坑位）</summary>
+            <div className="planned-body">
+              {BOARDS.map((board) => {
+                const levels = levelsOfBoard(board.id).filter((level) => !level.ready)
+                if (levels.length === 0) return null
+                return (
+                  <div key={board.id} className="planned-group">
+                    <span className="planned-board">{board.name}</span>
+                    <div className="planned-chips">
+                      {levels.map((level) => (
+                        <span key={level.id} className="planned-chip" title={level.tagline}>
+                          <b>{level.code}</b>
+                          {level.title}
+                        </span>
+                      ))}
+                    </div>
+                  </div>
+                )
+              })}
+            </div>
+          </details>
+        </>
+      ) : (
+        <BoardPanel board={active} onOpen={onOpen} />
+      )}
 
       <section className="panel">
         <div className="panel-head">
@@ -226,6 +258,81 @@ export function Home({ onOpen }: { onOpen: (id: string) => void }) {
   )
 }
 
-function boardName(id: BoardId): string {
-  return BOARDS.find((board) => board.id === id)?.name ?? id
+/** 单个板块的关卡面板：可玩的直接点开，规划中的以坑位列出 */
+function BoardPanel({
+  board,
+  onOpen,
+}: {
+  board: { readonly id: BoardId; readonly name: string; readonly detail: string }
+  onOpen: (id: string) => void
+}) {
+  const levels = levelsOfBoard(board.id)
+  const ready = levels.filter((level) => level.ready)
+  const planned = levels.filter((level) => !level.ready)
+  const children = BOARDS.filter((entry) => entry.parent === board.id)
+  return (
+    <section className="board-panel">
+      <div className="section-head">
+        <div>
+          <p className="eyebrow">板块</p>
+          <h2>{board.name}</h2>
+          <p className="hint">{board.detail}</p>
+        </div>
+      </div>
+      {children.length > 0 ? (
+        <p className="hint">子板块：{children.map((child) => child.name).join(' · ')}</p>
+      ) : null}
+      {ready.length > 0 ? (
+        <div className="levels">
+          {ready.map((level) => (
+            <LevelCard key={level.id} level={level} onOpen={onOpen} />
+          ))}
+        </div>
+      ) : (
+        <p className="hint">这一块还没有可玩的关卡，下面是把它们做出来之前的坑位。</p>
+      )}
+      {planned.length > 0 ? (
+        <div className="planned-chips board-planned">
+          {planned.map((level) => (
+            <span key={level.id} className="planned-chip" title={level.tagline}>
+              <b>{level.code}</b>
+              {level.title}
+            </span>
+          ))}
+        </div>
+      ) : null}
+    </section>
+  )
+}
+
+/** 带封面的关卡按钮：封面颜色/主题表明属于哪个板块 */
+function LevelCard({
+  level,
+  onOpen,
+}: {
+  level: (typeof LEVELS)[number]
+  onOpen: (id: string) => void
+}) {
+  const board = BOARDS.find((entry) => entry.id === level.board)
+  return (
+    <button
+      type="button"
+      className="level-card level-card-ready"
+      data-board={level.board}
+      onClick={() => onOpen(level.id)}
+    >
+      <span className="level-cover">
+        <span className="level-cover-glyph">{level.code.slice(0, 1)}</span>
+        <span className="level-cover-theme">{board?.name ?? level.board}</span>
+      </span>
+      <span className="level-body">
+        <span className="level-code">
+          {level.code} · {board?.name ?? level.board}
+        </span>
+        <span className="level-title">{level.title}</span>
+        <span className="level-tagline">{level.tagline}</span>
+        <span className="level-meta">约 {level.minutes} 分钟</span>
+      </span>
+    </button>
+  )
 }

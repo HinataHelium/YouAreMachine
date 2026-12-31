@@ -7,12 +7,14 @@
 
 import { SIGNAL_LEVELS } from './signal'
 
-export type BoardId = 'crypto' | 'net' | 'sys' | 'lang' | 'signal' | 'ai' | 'rec'
+export type BoardId = 'crypto' | 'net' | 'sys' | 'lang' | 'signal' | 'speech' | 'ai' | 'rec'
 
 export interface Board {
   readonly id: BoardId
   readonly name: string
   readonly detail: string
+  /** 子板块挂靠的主板块；主板块本身不设 */
+  readonly parent?: BoardId
 }
 
 export const BOARDS: readonly Board[] = [
@@ -21,6 +23,12 @@ export const BOARDS: readonly Board[] = [
   { id: 'sys', name: '系统底层', detail: '内核态 · 流水线 · ROB' },
   { id: 'lang', name: '形式语法', detail: '文法 · AST · 编译器' },
   { id: 'signal', name: '信号世界', detail: '连续信号 · 采样 · FFT · 滤波器 · 倒谱' },
+  {
+    id: 'speech',
+    name: '语音处理',
+    detail: '谐波 · 共振峰 · 倒谱包络 · MFCC',
+    parent: 'signal',
+  },
   { id: 'ai', name: 'AI', detail: '注意力 · 反向传播 · 强化学习' },
   { id: 'rec', name: '推荐算法', detail: '协同过滤 · 矩阵分解 · 排序 · 评估' },
 ]
@@ -420,6 +428,52 @@ export const LEVELS: readonly LevelEntry[] = [
     minutes: level.minutes,
     ready: true,
   })),
+  // ---- 信号世界 · 语音处理（子板块，规划中）----
+  {
+    id: 'v0',
+    board: 'speech',
+    code: 'V0',
+    title: '谐波与基频',
+    tagline: '声带脉冲串的频谱是基频的整数倍谐波',
+    minutes: 12,
+    ready: false,
+  },
+  {
+    id: 'v1',
+    board: 'speech',
+    code: 'V1',
+    title: '共振峰',
+    tagline: '声道滤波器的极点决定的包络峰',
+    minutes: 12,
+    ready: false,
+  },
+  {
+    id: 'v2',
+    board: 'speech',
+    code: 'V2',
+    title: '倒谱包络',
+    tagline: '把声源与声道分离开',
+    minutes: 12,
+    ready: false,
+  },
+  {
+    id: 'v3',
+    board: 'speech',
+    code: 'V3',
+    title: 'Mel 滤波器组',
+    tagline: '按听觉刻度给频谱分带',
+    minutes: 12,
+    ready: false,
+  },
+  {
+    id: 'v4',
+    board: 'speech',
+    code: 'V4',
+    title: 'MFCC',
+    tagline: 'log 能量 + DCT，得到倒谱系数',
+    minutes: 15,
+    ready: false,
+  },
   // ---- 推荐算法 ----
   {
     id: 'm0',
