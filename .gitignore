@@ -43,3 +43,6 @@ desktop.ini
 .vscode/*
 !.vscode/settings.json
 !.vscode/extensions.json
+
+# 本地会话/项目记忆（不属于仓库内容）
+.workbuddy/
