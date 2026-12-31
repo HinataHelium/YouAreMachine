@@ -2,16 +2,23 @@ import { describe, expect, it } from 'vitest'
 import {
   add32,
   BLOCK_BYTES,
+  COLUMN_GROUPS,
   CONSTANTS,
   chachaBlock,
+  chachaRounds,
   DIAGONAL_GROUPS,
   doubleRound,
   hex32,
   initialState,
+  inverseChachaRounds,
+  inverseQuarterRound,
   keystreamBytes,
   quarterRound,
   quarterSteps,
   rotl32,
+  rotr32,
+  sboxCacheLine,
+  sub32,
   wordFromBytes,
   wordsFromBytes,
 } from '../src/domains/chacha'
@@ -104,5 +111,47 @@ describe('ChaCha20 域实现', () => {
   it('坏长度会抛错', () => {
     expect(() => initialState(KEY.slice(0, 16), 1, NONCE)).toThrow()
     expect(() => initialState(KEY, 1, [0, 0, 0])).toThrow()
+  })
+
+  it('列轮的四组下标是 (0,4,8,12) 等真列，不是常量 slice(0,4)', () => {
+    expect(COLUMN_GROUPS[0]).toEqual([0, 4, 8, 12])
+    const initial = initialState(KEY, COUNTER, NONCE)
+    expect(initial[0]).not.toBe(initial[4])
+    expect([0, 4, 8, 12].map((i) => initial[i])).toEqual([
+      CONSTANTS[0],
+      wordsFromBytes(KEY, 8)[0],
+      wordsFromBytes(KEY, 8)[4],
+      COUNTER,
+    ])
+  })
+
+  it('inverseQuarterRound 精确撤销 quarterRound（多组随机数）', () => {
+    for (let seed = 1; seed < 30; seed++) {
+      const words = [seed * 2654435761, seed * 97 + 13, seed * 40503, seed * 2246822519].map(
+        (v) => v >>> 0,
+      )
+      const before = [...words]
+      quarterRound(words, 0, 1, 2, 3)
+      inverseQuarterRound(words, 0, 1, 2, 3)
+      expect(words).toEqual(before)
+    }
+  })
+
+  it('inverseChachaRounds 撤销 20 轮，回到 initialState', () => {
+    const layers = chachaRounds(KEY, COUNTER, NONCE)
+    expect(inverseChachaRounds(layers.afterRounds)).toEqual(layers.initial)
+    // 但把 block 直接倒推回去，得不到 initial（feedforward 打破了可逆）
+    expect(inverseChachaRounds(layers.block)).not.toEqual(layers.initial)
+  })
+
+  it('rotr32 与 rotl32 互逆，sub32 与 add32 互逆', () => {
+    expect(rotr32(rotl32(0xdeadbeef, 7), 7)).toBe(0xdeadbeef)
+    expect(sub32(add32(0xffffffff, 0x12345678), 0x12345678)).toBe(0xffffffff)
+  })
+
+  it('sboxCacheLine 是下标右移 6 位，落在 4 条 64 字节缓存行', () => {
+    expect([0, 63, 64, 127, 128, 191, 192, 255].map(sboxCacheLine)).toEqual([
+      0, 0, 1, 1, 2, 2, 3, 3,
+    ])
   })
 })

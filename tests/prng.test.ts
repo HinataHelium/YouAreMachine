@@ -4,14 +4,20 @@ import {
   lcgLowBitSequence,
   lcgNext,
   lcgSequence,
+  lcgSolve8,
   Mt19937,
+  Mt19937Small,
   pcgOutput,
   pcgShift,
   rotl32,
   temper,
   temperSteps,
   undoLastTemper,
+  undoShiftLeftXor,
+  undoShiftRightXor,
+  untemper,
   xorshift32,
+  xorshiftInverse,
   xorshiftSteps,
 } from '../src/domains/prng'
 
@@ -105,5 +111,63 @@ describe('MT19937', () => {
 
     const last = steps[3] as { before: number; after: number }
     expect(undoLastTemper(last.after)).toBe(last.before)
+  })
+
+  it('untemper 精确撤销 temper（含官方参考值）', () => {
+    const mt = new Mt19937(5489)
+    for (let i = 0; i < 40; i++) {
+      const out = mt.nextU32()
+      expect(untemper(out)).toBe(mt.stateWord(i))
+    }
+    for (const value of [1, 0x80000000, 0xffffffff, 0x12345678]) {
+      expect(untemper(temper(value))).toBe(value)
+    }
+  })
+
+  it('真实 624 个输出可以完整恢复 MT19937 状态', () => {
+    const mt = new Mt19937(5489)
+    // 第一次 nextU32 会先 twist，之后 624 个输出都来自这份 624 字状态
+    const first = mt.nextU32()
+    const state = Array.from({ length: 624 }, (_, i) => mt.stateWord(i))
+    const outputs = [first, ...Array.from({ length: 623 }, () => mt.nextU32())]
+    expect(outputs.map(untemper)).toEqual(state)
+  })
+
+  it('Mt19937Small 是 N=8 的玩具 MT，状态可逐字恢复', () => {
+    const mt = new Mt19937Small(5489, 8)
+    const outputs = Array.from({ length: 8 }, () => mt.nextU32())
+    const recovered = outputs.map(untemper)
+    expect(recovered).toEqual(Array.from({ length: 8 }, (_, i) => mt.stateWord(i)))
+  })
+})
+
+describe('逆位运算', () => {
+  it('undoShiftLeftXor / undoShiftRightXor 精确撤销移位异或', () => {
+    for (const value of [1, 0x12345678, 0x80000001, 0xdeadbeef]) {
+      expect(undoShiftLeftXor((value ^ (value << 13)) >>> 0, 13)).toBe(value)
+      expect(undoShiftRightXor((value ^ (value >>> 17)) >>> 0, 17)).toBe(value)
+      expect(undoShiftLeftXor((value ^ (value << 5)) >>> 0, 5)).toBe(value)
+    }
+  })
+
+  it('xorshiftInverse 把 xorshift32 倒回起点', () => {
+    for (const value of [1, 2, 0x12345678, 0xdeadbeef, 0xffffffff]) {
+      expect(xorshiftInverse(xorshift32(value))).toBe(value)
+    }
+  })
+
+  it('lcgSolve8 从 8 位玩具 LCG 的输出暴力解出 a、c', () => {
+    const a = 137
+    const c = 41
+    let x = 73
+    const outputs = [x]
+    for (let i = 0; i < 5; i++) {
+      x = (a * x + c) & 0xff
+      outputs.push(x)
+    }
+    const hits = lcgSolve8(outputs)
+    expect(hits).toHaveLength(1)
+    expect(hits[0]?.a).toBe(a)
+    expect(hits[0]?.c).toBe(c)
   })
 })

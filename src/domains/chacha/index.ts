@@ -34,6 +34,16 @@ export function add32(a: number, b: number): number {
   return (a + b) >>> 0
 }
 
+/** 32 位无符号减法（ARX 的逆运算用） */
+export function sub32(a: number, b: number): number {
+  return (a - b) >>> 0
+}
+
+/** 32 位循环右移 */
+export function rotr32(value: number, shift: number): number {
+  return rotl32(value, 32 - (shift & 31))
+}
+
 /** Quarter Round：4 个加法、4 个异或、4 个旋转，作用在 4 个字上 */
 export function quarterRound(words: number[], a: number, b: number, c: number, d: number): void {
   words[a] = add32(words[a] as number, words[b] as number)
@@ -46,12 +56,17 @@ export function quarterRound(words: number[], a: number, b: number, c: number, d
   words[b] = rotl32((words[b] as number) ^ (words[c] as number), 7)
 }
 
+/** 列轮的 4 组下标（按 4×4 矩阵的列排） */
+export const COLUMN_GROUPS: readonly (readonly [number, number, number, number])[] = [
+  [0, 4, 8, 12],
+  [1, 5, 9, 13],
+  [2, 6, 10, 14],
+  [3, 7, 11, 15],
+]
+
 /** 列轮：4 个竖着的 Quarter Round */
 export function columnRound(words: number[]): void {
-  quarterRound(words, 0, 4, 8, 12)
-  quarterRound(words, 1, 5, 9, 13)
-  quarterRound(words, 2, 6, 10, 14)
-  quarterRound(words, 3, 7, 11, 15)
+  for (const [a, b, c, d] of COLUMN_GROUPS) quarterRound(words, a, b, c, d)
 }
 
 /** 对角轮的 4 组下标 —— 这才是"对角"的含义 */
@@ -202,6 +217,51 @@ export function quarterSteps(
 
   return { steps, final: { ...v } }
 }
+/**
+ * Quarter Round 的逆：把 8 个微操作倒着做回去。
+ * 加 ↔ 减、异或自逆、循环左移 ↔ 循环右移，所以 ARX 整体可逆。
+ */
+export function inverseQuarterRound(
+  words: number[],
+  a: number,
+  b: number,
+  c: number,
+  d: number,
+): void {
+  words[b] = (rotr32(words[b] as number, 7) ^ (words[c] as number)) >>> 0
+  words[c] = sub32(words[c] as number, words[d] as number)
+  words[d] = (rotr32(words[d] as number, 8) ^ (words[a] as number)) >>> 0
+  words[a] = sub32(words[a] as number, words[b] as number)
+  words[b] = (rotr32(words[b] as number, 12) ^ (words[c] as number)) >>> 0
+  words[c] = sub32(words[c] as number, words[d] as number)
+  words[d] = (rotr32(words[d] as number, 16) ^ (words[a] as number)) >>> 0
+  words[a] = sub32(words[a] as number, words[b] as number)
+}
+
+/** 双轮的逆：对角轮逆序 + 列轮逆序 */
+export function inverseDoubleRound(words: number[]): void {
+  for (let i = DIAGONAL_GROUPS.length - 1; i >= 0; i--) {
+    const [a, b, c, d] = DIAGONAL_GROUPS[i] as readonly [number, number, number, number]
+    inverseQuarterRound(words, a, b, c, d)
+  }
+  for (let i = COLUMN_GROUPS.length - 1; i >= 0; i--) {
+    const [a, b, c, d] = COLUMN_GROUPS[i] as readonly [number, number, number, number]
+    inverseQuarterRound(words, a, b, c, d)
+  }
+}
+
+/** 20 轮（10 个双轮）的逆，不碰最后的 feedforward 加法 */
+export function inverseChachaRounds(afterRounds: readonly number[]): number[] {
+  const words = [...afterRounds]
+  for (let round = 0; round < CHACHA_ROUNDS / 2; round++) inverseDoubleRound(words)
+  return words
+}
+
+/** S-box 查表落在哪条 64 字节缓存行 */
+export function sboxCacheLine(index: number): number {
+  return (index >> 6) & 3
+}
+
 export function hex32(value: number): string {
   return (value >>> 0).toString(16).padStart(8, '0')
 }

@@ -19,8 +19,18 @@ import { A6Level } from '../src/ui/A6Level'
 import { A7Level } from '../src/ui/A7Level'
 import { A8Level } from '../src/ui/A8Level'
 import { A9Level } from '../src/ui/A9Level'
-import { C0Level, C1Level, C2Level, C3Level, C4Level } from '../src/ui/ChaChaLevels'
-import { P0Level, P1Level, P4Level } from '../src/ui/PrngLevels'
+import {
+  C0Level,
+  C1Level,
+  C2Level,
+  C3Level,
+  C4Level,
+  P0Level,
+  P1Level,
+  P2Level,
+  P3Level,
+  P4Level,
+} from '../src/ui/LabLevels'
 import {
   S0Level,
   S1Level,
@@ -280,40 +290,48 @@ describe('界面渲染', () => {
     }
   })
 
-  it('P0/P1/P4：LCG、Xorshift、CSPRNG 都能渲染', () => {
+  it('P0–P4：五台随机数机器都能渲染', () => {
     const p0 = plain(renderToString(<P0Level onExit={() => {}} />))
     expect(p0).toContain('LCG')
-    expect(p0).toContain('0/4')
+    expect(p0).toContain('时钟 0 / 16')
 
     const p1 = plain(renderToString(<P1Level onExit={() => {}} />))
     expect(p1).toContain('Xorshift')
-    expect(p1).toContain('0/4')
+    expect(p1).toContain('级 0 / 12')
+
+    const p2 = plain(renderToString(<P2Level onExit={() => {}} />))
+    expect(p2).toContain('PCG')
+    expect(p2).toContain('时钟 0 / 8')
+
+    const p3 = plain(renderToString(<P3Level onExit={() => {}} />))
+    expect(p3).toContain('MT19937')
+    expect(p3).toContain('tempering 1 / 4')
 
     const p4 = plain(renderToString(<P4Level onExit={() => {}} />))
     expect(p4).toContain('CSPRNG')
-    expect(p4).toContain('0/3')
+    expect(p4).toContain('输出 0 块')
   })
 
   it('C0/C1/C2/C3/C4：五关都能渲染', () => {
     const c0 = plain(renderToString(<C0Level onExit={() => {}} />))
     expect(c0).toContain('装配状态')
-    expect(c0).toContain('0/4')
+    expect(c0).toContain('槽位 c0 / c15')
 
     const c1 = plain(renderToString(<C1Level onExit={() => {}} />))
     expect(c1).toContain('Quarter Round')
-    expect(c1).toContain('0/12')
+    expect(c1).toContain('微操作 1 / 12')
 
     const c2 = plain(renderToString(<C2Level onExit={() => {}} />))
-    expect(c2).toContain('对角轮')
-    expect(count(c2, 'chacha-cell')).toBe(16)
+    expect(c2).toContain('双轮')
+    expect(count(c2, 'lab-word-cell')).toBe(16)
 
     const c3 = plain(renderToString(<C3Level onExit={() => {}} />))
     expect(c3).toContain('加回原状')
-    expect(c3).toContain('0/4')
+    expect(c3).toContain('加回 0 / 16')
 
     const c4 = plain(renderToString(<C4Level onExit={() => {}} />))
     expect(c4).toContain('ARX vs S-box')
-    expect(c4).toContain('0/3')
+    expect(c4).toContain('查表 0 / 16')
   })
 
   it('A9：考试开头是第 1 题，参考资料可查', () => {

@@ -1,0 +1,202 @@
+import { describe, expect, it } from 'vitest'
+import { c2ExpectedWords, c2Scheduler } from '../src/chapters/lab/c2'
+import { c3Feedforward } from '../src/chapters/lab/c3'
+import { c4Audit, c4ExpectedHeat } from '../src/chapters/lab/c4'
+import { p2ExpectedPcgLane, p2Pcg } from '../src/chapters/lab/p2'
+import { p3ExpectedRecovered, p3ExpectedTempered, p3Mt } from '../src/chapters/lab/p3'
+import { p4Csprng, p4ExpectedFirstStream } from '../src/chapters/lab/p4'
+import { ASSIST_GUIDED, runToEnd } from '../src/core/machine'
+import { chachaRounds, inverseChachaRounds, sboxCacheLine } from '../src/domains/chacha'
+import { lcgNext, pcgOutput, temper } from '../src/domains/prng'
+
+const SEEDS = ['machine', 'seed-b', 'seed-c']
+
+describe('C2 · 双轮调度器', () => {
+  it('8 组逐字点选并执行，终局逐字等于 doubleRound(initial)', () => {
+    for (const seed of SEEDS) {
+      const state = c2Scheduler.init(seed, ASSIST_GUIDED)
+      const run = runToEnd(c2Scheduler, state)
+      expect(run.ok).toBe(true)
+      expect(run.ops).toHaveLength(32)
+      const final = run.states.at(-1)
+      expect(final?.words).toEqual(c2ExpectedWords(state))
+      expect(final?.delegatedGroups).toBe(0)
+    }
+  })
+
+  it('点错组或点错顺序被拒绝', () => {
+    const state = c2Scheduler.init('machine', ASSIST_GUIDED)
+    const wrong = c2Scheduler.step(state, { kind: 'pick', index: 5 })
+    expect(wrong.ok).toBe(false)
+    if (!wrong.ok) expect(wrong.state.mistakes).toBe(1)
+  })
+
+  it('授权代做后同样等于 doubleRound', () => {
+    const state = c2Scheduler.init('machine', ASSIST_GUIDED)
+    const result = c2Scheduler.step(state, { kind: 'trustRest' })
+    expect(result.ok).toBe(true)
+    if (result.ok) {
+      expect(result.state.words).toEqual(c2ExpectedWords(state))
+      expect(result.state.delegatedGroups).toBe(8)
+    }
+  })
+})
+
+describe('C3 · feedforward 加法器', () => {
+  it('16 次加法 + 两次倒推，block 等于 chachaRounds.block', () => {
+    for (const seed of SEEDS) {
+      const state = c3Feedforward.init(seed, ASSIST_GUIDED)
+      const run = runToEnd(c3Feedforward, state)
+      expect(run.ok).toBe(true)
+      expect(run.ops).toHaveLength(18)
+      const final = run.states.at(-1)
+      expect(final?.block).toEqual(state.target)
+      expect(final?.inverseOfRounds).toEqual(state.initial)
+      expect(final?.naiveInverse).not.toEqual(state.initial)
+      expect(inverseChachaRounds(state.afterRounds)).toEqual(
+        chachaRounds(state.key, state.counter, state.nonce).initial,
+      )
+    }
+  })
+
+  it('加法算错被拒绝', () => {
+    const state = c3Feedforward.init('machine', ASSIST_GUIDED)
+    const result = c3Feedforward.step(state, { kind: 'addBack', value: 0 })
+    expect(result.ok).toBe(false)
+    if (!result.ok) expect(result.state.cursor).toBe(0)
+  })
+
+  it('授权代做剩余字后，仍能完成两次倒推实验', () => {
+    const state = c3Feedforward.init('machine', ASSIST_GUIDED)
+    const delegated = c3Feedforward.step(state, { kind: 'trustRest' })
+    expect(delegated.ok).toBe(true)
+    if (!delegated.ok) return
+    expect(delegated.state.block).toEqual(state.target)
+    expect(delegated.state.delegated).toBe(16)
+    const run = runToEnd(c3Feedforward, delegated.state)
+    expect(run.ok).toBe(true)
+    expect(run.ops).toHaveLength(2)
+  })
+})
+
+describe('C4 · 缓存时序审计员', () => {
+  it('16 次查表 + ARX 对照，热图逐行等于 index >> 6 的统计', () => {
+    for (const seed of SEEDS) {
+      const state = c4Audit.init(seed, ASSIST_GUIDED)
+      const run = runToEnd(c4Audit, state)
+      expect(run.ok).toBe(true)
+      expect(run.ops).toHaveLength(17)
+      const final = run.states.at(-1)
+      expect(final?.heat).toEqual(c4ExpectedHeat(state))
+      expect(final?.arxHeat).toEqual([0, 0, 0, 0])
+      expect(final?.trace).toHaveLength(16)
+      for (const row of final?.trace ?? []) {
+        expect(row.line).toBe(sboxCacheLine(row.index))
+      }
+    }
+  })
+
+  it('缓存行算错被拒绝', () => {
+    const state = c4Audit.init('machine', ASSIST_GUIDED)
+    const expected = sboxCacheLine(state.indices[0] as number)
+    const result = c4Audit.step(state, { kind: 'lookup', line: (expected + 1) % 4 })
+    expect(result.ok).toBe(false)
+    if (!result.ok) expect(result.state.cursor).toBe(0)
+  })
+})
+
+describe('P2 · PCG 输出置换单元', () => {
+  it('8 个时钟 × 3 级，置换输出逐项等于 pcgOutput', () => {
+    for (const seed of SEEDS) {
+      const state = p2Pcg.init(seed, ASSIST_GUIDED)
+      const run = runToEnd(p2Pcg, state)
+      expect(run.ok).toBe(true)
+      expect(run.ops).toHaveLength(24)
+      const final = run.states.at(-1)
+      expect(final?.pcgLane).toEqual(p2ExpectedPcgLane(state))
+      expect(final?.rawLane).toHaveLength(8)
+      for (const value of final?.rawLane ?? []) {
+        expect(final?.pcgLane).toContain(pcgOutput(value))
+      }
+      let expectedState = state.initial
+      for (let i = 0; i < 8; i++) expectedState = lcgNext(expectedState)
+      expect(final?.state).toBe(expectedState)
+    }
+  })
+
+  it('不能跳级执行', () => {
+    const state = p2Pcg.init('prng', ASSIST_GUIDED)
+    expect(p2Pcg.step(state, { kind: 'rotate' }).ok).toBe(false)
+  })
+})
+
+describe('P3 · tempering + 状态恢复', () => {
+  it('4 步 temper + 8 字逆推 + 信任剩余 616 字', () => {
+    for (const seed of SEEDS) {
+      const state = p3Mt.init(seed, ASSIST_GUIDED)
+      const run = runToEnd(p3Mt, state)
+      expect(run.ok).toBe(true)
+      expect(run.ops).toHaveLength(13)
+      const final = run.states.at(-1)
+      expect(final?.tempered).toBe(p3ExpectedTempered(state))
+      expect(final?.tempered).toBe(temper(state.word))
+      expect(final?.recovered).toEqual(p3ExpectedRecovered(state))
+      expect(final?.trusted).toBe(616)
+      expect(final?.delegated).toBe(616)
+    }
+  })
+
+  it('逆 tempering 填错被拒绝', () => {
+    let state = p3Mt.init('prng', ASSIST_GUIDED)
+    for (let i = 0; i < 4; i++) {
+      const op = p3Mt.expected(state)
+      expect(op?.kind).toBe('temperStep')
+      if (op?.kind !== 'temperStep') break
+      const result = p3Mt.step(state, op)
+      expect(result.ok).toBe(true)
+      if (!result.ok) break
+      state = result.state
+    }
+    const wrong = p3Mt.step(state, { kind: 'untemper', value: 0 })
+    expect(wrong.ok).toBe(false)
+  })
+})
+
+describe('P4 · CSPRNG DRBG 调度器', () => {
+  it('nonce 重用 → fork → ratchet，全部输出与参考实现一致', () => {
+    for (const seed of SEEDS) {
+      const state = p4Csprng.init(seed, ASSIST_GUIDED)
+      const run = runToEnd(p4Csprng, state)
+      expect(run.ok).toBe(true)
+      expect(run.ops).toHaveLength(6)
+      const final = run.states.at(-1)
+      expect(final?.outputs[0]?.keystream).toEqual(p4ExpectedFirstStream(state))
+      expect(final?.outputs[1]?.keystream).toEqual(p4ExpectedFirstStream(state))
+      expect(final?.leakXor).toEqual(
+        state.messages[0].map((byte, index) => byte ^ (state.messages[1][index] as number)),
+      )
+      expect(final?.forkOutputs?.[0]).toEqual(final?.forkOutputs?.[1])
+      expect(final?.ratchetKey).not.toEqual(state.key)
+      expect(final?.ratchetOutput).toHaveLength(64)
+    }
+  })
+
+  it('跳过顺序被拒绝', () => {
+    const state = p4Csprng.init('prng', ASSIST_GUIDED)
+    expect(p4Csprng.step(state, { kind: 'fork' }).ok).toBe(false)
+  })
+})
+
+describe('十关共同的性质', () => {
+  it('同 seed 同状态，不同 seed 不同数据', () => {
+    for (const machine of [c2Scheduler, c3Feedforward, c4Audit, p2Pcg, p3Mt, p4Csprng]) {
+      expect(machine.init('same', ASSIST_GUIDED)).toEqual(machine.init('same', ASSIST_GUIDED))
+    }
+    expect(c2Scheduler.init('a', ASSIST_GUIDED).initial).not.toEqual(
+      c2Scheduler.init('b', ASSIST_GUIDED).initial,
+    )
+    expect(c4Audit.init('a', ASSIST_GUIDED).indices).not.toEqual(
+      c4Audit.init('b', ASSIST_GUIDED).indices,
+    )
+  })
+})

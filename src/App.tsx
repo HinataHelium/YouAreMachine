@@ -9,9 +9,19 @@ import { A6Level } from './ui/A6Level'
 import { A7Level } from './ui/A7Level'
 import { A8Level } from './ui/A8Level'
 import { A9Level } from './ui/A9Level'
-import { C0Level, C1Level, C2Level, C3Level, C4Level } from './ui/ChaChaLevels'
 import { Home } from './ui/Home'
-import { P0Level, P1Level, P2Level, P3Level, P4Level } from './ui/PrngLevels'
+import {
+  C0Level,
+  C1Level,
+  C2Level,
+  C3Level,
+  C4Level,
+  P0Level,
+  P1Level,
+  P2Level,
+  P3Level,
+  P4Level,
+} from './ui/LabLevels'
 import {
   S0Level,
   S1Level,

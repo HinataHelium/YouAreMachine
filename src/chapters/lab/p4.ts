@@ -1,0 +1,267 @@
+/**
+ * P4 · CSPRNG / DRBG 调度器
+ *
+ * 玩家按顺序驱动一次 ChaCha20 DRBG：nonce 重用 → fork → ratchet。
+ * 两条密文的异或、fork 后的相同输出、ratchet 后的新密钥，全部由机器真实算出并摊在账本上。
+ */
+
+import type { AssistConfig, Machine, Op, StepResult, ViewModel } from '../../core/machine'
+import { Rng } from '../../core/prng'
+import { chachaBlock, hex32, keystreamBytes } from '../../domains/chacha'
+import { illegal, type LabState, type LabView, ok, referenceOf } from './common'
+
+export interface P4OutputRow {
+  readonly label: string
+  readonly nonce: readonly number[]
+  readonly counter: number
+  readonly keystream: readonly number[]
+  readonly cipher: readonly number[]
+}
+
+export interface P4State extends LabState {
+  readonly key: readonly number[]
+  readonly nonce: readonly number[]
+  readonly counter: number
+  readonly messages: readonly (readonly number[])[]
+  readonly outputs: readonly P4OutputRow[]
+  readonly leakXor: readonly number[] | null
+  readonly forked: boolean
+  readonly forkOutputs: readonly (readonly number[])[] | null
+  readonly ratchetKey: readonly number[] | null
+  readonly ratchetOutput: readonly number[] | null
+}
+
+export type P4Op =
+  | { readonly kind: 'generate'; readonly message: number }
+  | { readonly kind: 'fork' }
+  | { readonly kind: 'generateFork' }
+  | { readonly kind: 'ratchet' }
+  | { readonly kind: 'generateAfterRatchet' }
+
+const PHASES = [
+  { title: 'nonce 重用', detail: '同一 key / nonce 加密两条消息，异或两条密文' },
+  { title: 'fork 状态复制', detail: '复制 DRBG 状态，两条分支输出相同' },
+  { title: 'ratchet 前向派生', detail: '用当前输出更新密钥，旧状态不再可达' },
+] as const
+
+function xorBytes(a: readonly number[], b: readonly number[]): number[] {
+  return a.map((byte, index) => byte ^ (b[index] as number))
+}
+
+function streamOf(
+  key: readonly number[],
+  counter: number,
+  nonce: readonly number[],
+): readonly number[] {
+  return keystreamBytes(chachaBlock(key, counter, nonce))
+}
+
+export const p4Csprng: Machine<P4State, P4Op, void> = {
+  id: 'prng.p4',
+
+  init(seed: string, _assist: AssistConfig): P4State {
+    const rng = new Rng(`p4:${seed}`)
+    return {
+      key: Array.from(rng.bytes(32)),
+      nonce: Array.from(rng.bytes(12)),
+      counter: 1 + rng.nextInt(99),
+      messages: [Array.from(rng.bytes(64)), Array.from(rng.bytes(64))],
+      outputs: [],
+      leakXor: null,
+      forked: false,
+      forkOutputs: null,
+      ratchetKey: null,
+      ratchetOutput: null,
+      phase: 0,
+      mistakes: 0,
+      finished: false,
+      delegated: 0,
+    }
+  },
+
+  legal(state: P4State): readonly Op[] {
+    const next = p4Csprng.expected(state)
+    return next === null ? [] : [next]
+  },
+
+  expected(state: P4State): P4Op | null {
+    if (state.finished) return null
+    if (state.outputs.length < 2) return { kind: 'generate', message: state.outputs.length }
+    if (!state.forked) return { kind: 'fork' }
+    if (state.forkOutputs === null) return { kind: 'generateFork' }
+    if (state.ratchetKey === null) return { kind: 'ratchet' }
+    return { kind: 'generateAfterRatchet' }
+  },
+
+  step(state: P4State, op: P4Op): StepResult<P4State, void> {
+    if (state.finished) return illegal(state, 'DRBG 的三次实验都已经跑完')
+
+    if (op.kind === 'generate') {
+      if (state.outputs.length >= 2) return illegal(state, '先用同一 nonce 生成两条消息')
+      if (op.message !== state.outputs.length) return illegal(state, '按消息顺序生成')
+      const keystream = streamOf(state.key, state.counter, state.nonce)
+      const plain = state.messages[op.message] as readonly number[]
+      const cipher = xorBytes(plain, keystream)
+      const outputs = [
+        ...state.outputs,
+        {
+          label: `msg${op.message}`,
+          nonce: [...state.nonce],
+          counter: state.counter,
+          keystream,
+          cipher,
+        },
+      ]
+      const leakXor =
+        outputs.length === 2 ? xorBytes(outputs[0]?.cipher ?? [], outputs[1]?.cipher ?? []) : null
+      return ok({ ...state, outputs, leakXor })
+    }
+
+    if (op.kind === 'fork') {
+      if (state.outputs.length < 2) return illegal(state, '先完成 nonce 重用的两条消息')
+      if (state.leakXor === null) return illegal(state, '还没算出两条密文的异或')
+      return ok({ ...state, forked: true, phase: 1 })
+    }
+
+    if (op.kind === 'generateFork') {
+      if (state.leakXor === null) return illegal(state, '先完成 nonce 重用实验')
+      const branchA = state.outputs[0]?.keystream ?? []
+      const branchB = streamOf(state.key, state.counter, state.nonce)
+      const outputs = [
+        ...state.outputs,
+        {
+          label: 'fork-A',
+          nonce: [...state.nonce],
+          counter: state.counter,
+          keystream: branchA,
+          cipher: [],
+        },
+        {
+          label: 'fork-B',
+          nonce: [...state.nonce],
+          counter: state.counter,
+          keystream: branchB,
+          cipher: [],
+        },
+      ]
+      return ok({ ...state, forkOutputs: [branchA, branchB], outputs, phase: 1 })
+    }
+
+    if (op.kind === 'ratchet') {
+      if (state.forkOutputs === null) return illegal(state, '先跑完 fork 对照')
+      const material = streamOf(state.key, state.counter + 1, state.nonce)
+      const ratchetKey = material.slice(0, 32)
+      return ok({
+        ...state,
+        ratchetKey,
+        counter: state.counter + 1,
+        phase: 2,
+      })
+    }
+
+    if (state.ratchetKey === null) return illegal(state, '先执行 ratchet 派生新密钥')
+    const ratchetOutput = streamOf(state.ratchetKey, state.counter, state.nonce)
+    const outputs = [
+      ...state.outputs,
+      {
+        label: 'ratchet',
+        nonce: [...state.nonce],
+        counter: state.counter,
+        keystream: ratchetOutput,
+        cipher: [],
+      },
+    ]
+    return ok({ ...state, ratchetOutput, outputs, phase: 2, finished: true })
+  },
+
+  status(state: P4State) {
+    return state.finished ? 'solved' : 'running'
+  },
+
+  view(state: P4State): ViewModel {
+    const plainXor =
+      state.leakXor === null ? null : xorBytes(state.messages[0] ?? [], state.messages[1] ?? [])
+    const forkOutputs = state.forkOutputs
+    const forkSame =
+      forkOutputs === null
+        ? null
+        : forkOutputs[0]?.every((value, index) => value === forkOutputs[1]?.[index])
+    const view: LabView = {
+      phase: state.phase,
+      phases: PHASES.map((phase) => ({ ...phase })),
+      rule:
+        state.outputs.length < 2
+          ? [
+              { label: '当前指令', value: `generate(msg${state.outputs.length})` },
+              { label: '密钥流', value: 'chachaBlock(key, counter, nonce) → 64 字节' },
+              { label: '密文', value: 'cipher = plain ⊕ keystream' },
+              { label: 'nonce 状态', value: '两条消息复用同一个 nonce' },
+            ]
+          : state.forkOutputs === null
+            ? [
+                { label: '当前指令', value: state.leakXor === null ? 'fork' : 'generateFork' },
+                { label: '作用', value: '复制当前 DRBG 状态，两分支各生成一次密钥流' },
+              ]
+            : state.ratchetKey === null
+              ? [
+                  { label: '当前指令', value: 'ratchet' },
+                  { label: '作用', value: '用下一块 ChaCha20 输出的前 32 字节替换 key' },
+                  { label: 'counter', value: `${state.counter} → ${state.counter + 1}` },
+                ]
+              : [
+                  { label: '当前指令', value: 'generateAfterRatchet' },
+                  { label: '作用', value: '用新 key 生成密钥流，旧密钥不再在状态里' },
+                ],
+      ledger: [
+        { label: '已生成块', value: `${state.outputs.length}`, tone: 'hand' },
+        {
+          label: '当前 key',
+          value: state.ratchetKey
+            ? `0x${hex32(state.ratchetKey[0] as number)}…（已 ratchet）`
+            : `0x${hex32(state.key[0] as number)}…`,
+        },
+        {
+          label: 'C1 ⊕ C2',
+          value: state.leakXor
+            ? `${state.leakXor
+                .slice(0, 8)
+                .map((b) => b.toString(16).padStart(2, '0'))
+                .join(' ')} …`
+            : '未计算',
+        },
+        {
+          label: 'C1 ⊕ C2 = P1 ⊕ P2',
+          value:
+            plainXor && state.leakXor
+              ? String(plainXor.every((b, i) => b === state.leakXor?.[i]))
+              : '待验证',
+        },
+        {
+          label: 'fork 输出相同',
+          value: forkSame === null ? '未运行' : String(forkSame),
+          tone: forkSame === null ? 'observe' : 'auto',
+        },
+        {
+          label: 'ratchet 输出',
+          value: state.ratchetOutput ? `0x${hex32(state.ratchetOutput[0] as number)}…` : '未运行',
+          tone: state.ratchetOutput ? 'auto' : 'observe',
+        },
+      ],
+      progress: {
+        done: state.outputs.length + (state.ratchetKey ? 1 : 0) + (state.finished ? 1 : 0),
+        total: 8,
+      },
+      completed: state.finished,
+      delegated: 0,
+    }
+    return view
+  },
+
+  reference(state: P4State): readonly P4Op[] {
+    return referenceOf(p4Csprng, state)
+  },
+}
+
+export function p4ExpectedFirstStream(state: P4State): readonly number[] {
+  return streamOf(state.key, state.counter, state.nonce)
+}

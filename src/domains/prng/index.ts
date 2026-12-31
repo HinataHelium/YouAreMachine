@@ -57,6 +57,34 @@ export function lcgLowBitSequence(x0: number, count: number): number[] {
   return lcgSequence(x0, count).map((value) => value & 1)
 }
 
+export interface Lcg8Params {
+  readonly a: number
+  readonly c: number
+}
+
+/**
+ * 8 位玩具 LCG 的暴力破解：给定至少 4 个连续输出，遍历 256×256 组 (a, c)。
+ * 返回所有命中参数（通常唯一），用来把"32 位破解"的计算量摊开到能亲手看一遍的规模。
+ */
+export function lcgSolve8(outputs: readonly number[]): readonly Lcg8Params[] {
+  if (outputs.length < 4) return []
+  const hits: Lcg8Params[] = []
+  for (let a = 0; a < 256; a++) {
+    for (let c = 0; c < 256; c++) {
+      let ok = true
+      for (let i = 1; i < outputs.length; i++) {
+        const expected = (a * (outputs[i - 1] as number) + c) & 0xff
+        if (expected !== outputs[i]) {
+          ok = false
+          break
+        }
+      }
+      if (ok) hits.push({ a, c })
+    }
+  }
+  return hits
+}
+
 // ---------------------------------------------------------------------------
 // Xorshift32（Marsaglia）
 // ---------------------------------------------------------------------------
@@ -90,6 +118,34 @@ export function xorshiftSteps(x: number): ShiftStep[] {
   apply('x ^= x >>> 17', v ^ (v >>> 17))
   apply('x ^= x << 5', v ^ (v << 5))
   return steps
+}
+
+/**
+ * 撤销 x ^= x << k：y[i] = x[i] ^ x[i−k]，从低位往高位解，
+ * 已恢复的 x[i−k] 决定要不要把 y[i] 翻回来。
+ */
+export function undoShiftLeftXor(y: number, k: number): number {
+  let v = y >>> 0
+  for (let i = k; i < 32; i++) {
+    if (((v >>> (i - k)) & 1) === 1) v = (v ^ (1 << i)) >>> 0
+  }
+  return v >>> 0
+}
+
+/** 撤销 x ^= x >>> k：y[i] = x[i] ^ x[i+k]，从高位往低位解 */
+export function undoShiftRightXor(y: number, k: number): number {
+  let v = y >>> 0
+  for (let i = 31 - k; i >= 0; i--) {
+    if (((v >>> (i + k)) & 1) === 1) v = (v ^ (1 << i)) >>> 0
+  }
+  return v >>> 0
+}
+
+/** 三步 xorshift 的逆，回到起点 */
+export function xorshiftInverse(x: number): number {
+  let v = undoShiftLeftXor(x, 5)
+  v = undoShiftRightXor(v, 17)
+  return undoShiftLeftXor(v, 13)
 }
 
 // ---------------------------------------------------------------------------
@@ -154,6 +210,66 @@ export function temperSteps(state: number): TemperStep[] {
 export function undoLastTemper(y: number): number {
   const v = y >>> 0
   return (v ^ (v >>> 18)) >>> 0
+}
+
+/** 撤销 y ^= (x << k) & mask：从左到右逐位恢复被移走的高位 */
+export function undoShiftMaskedLeft(y: number, k: number, mask: number): number {
+  let v = y >>> 0
+  for (let i = k; i < 32; i++) {
+    if (((mask >>> i) & 1) === 1 && ((v >>> (i - k)) & 1) === 1) {
+      v = (v ^ (1 << i)) >>> 0
+    }
+  }
+  return v >>> 0
+}
+
+/**
+ * 完整逆 tempering：四步倒着解。
+ * 左移掩码那两步的高位被截断，不能靠位移直接还原，只能逐位从低位往高位反推。
+ */
+export function untemper(y: number): number {
+  let v = undoLastTemper(y)
+  v = undoShiftMaskedLeft(v, 15, 0xefc60000)
+  v = undoShiftMaskedLeft(v, 7, 0x9d2c5680)
+  return undoShiftRightXor(v, 11)
+}
+
+/** N=8 的玩具 MT：状态只有 8 个字，让 624 字的状态恢复能在界面上亲手完成 */
+export class Mt19937Small {
+  readonly size: number
+  private mt: Uint32Array
+  private index: number
+
+  constructor(seed: number, size = 8) {
+    this.size = size
+    this.mt = new Uint32Array(size)
+    this.mt[0] = seed >>> 0
+    for (let i = 1; i < size; i++) {
+      const prev = this.mt[i - 1] as number
+      this.mt[i] = (Math.imul(1812433253, prev ^ (prev >>> 30)) + i) >>> 0
+    }
+    this.index = size
+  }
+
+  private twist(): void {
+    const n = this.size
+    for (let i = 0; i < n; i++) {
+      const y = ((this.mt[i] as number) & UPPER) | ((this.mt[(i + 1) % n] as number) & LOWER)
+      this.mt[i] = ((this.mt[(i + 2) % n] as number) ^ (y >>> 1) ^ (y & 1 ? MATRIX_A : 0)) >>> 0
+    }
+    this.index = 0
+  }
+
+  nextU32(): number {
+    if (this.index >= this.size) this.twist()
+    const y = this.mt[this.index] as number
+    this.index++
+    return temper(y)
+  }
+
+  stateWord(index: number): number {
+    return this.mt[index % this.size] as number
+  }
 }
 
 export class Mt19937 {
