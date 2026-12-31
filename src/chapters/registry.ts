@@ -8,6 +8,7 @@
 import { NET_LEVELS } from './net'
 import { SIGNAL_LEVELS } from './signal'
 import { SPEECH_LEVELS } from './speech'
+import { SYS_LEVELS } from './sys'
 
 export type BoardId = 'crypto' | 'net' | 'sys' | 'lang' | 'signal' | 'speech' | 'ai' | 'rec'
 
@@ -309,42 +310,15 @@ export const LEVELS: readonly LevelEntry[] = [
   })),
 
   // ---- 系统底层 ----
-  {
-    id: 'k0',
-    board: 'sys',
-    code: 'K0',
-    title: '陷入内核',
-    tagline: 'syscall、IDT、栈切换、IRET',
-    minutes: 15,
-    ready: false,
-  },
-  {
-    id: 'k1',
-    board: 'sys',
-    code: 'K1',
-    title: '五级流水线',
-    tagline: '每个周期怎么推进',
-    minutes: 15,
-    ready: false,
-  },
-  {
-    id: 'k2',
-    board: 'sys',
-    code: 'K2',
-    title: '冒险与转发',
-    tagline: '该转发还是该停',
-    minutes: 12,
-    ready: false,
-  },
-  {
-    id: 'k3',
-    board: 'sys',
-    code: 'K3',
-    title: '乱序执行',
-    tagline: '发射、执行、按序提交',
-    minutes: 20,
-    ready: false,
-  },
+  ...SYS_LEVELS.map((level) => ({
+    id: level.id,
+    board: 'sys' as const,
+    code: level.code,
+    title: level.title,
+    tagline: level.role,
+    minutes: level.minutes,
+    ready: true,
+  })),
 
   // ---- 形式语法 ----
   {

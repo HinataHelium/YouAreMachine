@@ -46,6 +46,7 @@ import {
   S8Level,
 } from '../src/ui/SignalLevels'
 import { V0Level, V1Level, V2Level, V3Level, V4Level } from '../src/ui/SpeechLevels'
+import { K0Level, K1Level, K2Level, K3Level } from '../src/ui/SysLevels'
 import { Recap } from '../src/ui/shared'
 
 /**
@@ -304,6 +305,34 @@ describe('界面渲染', () => {
     expect(n4).toContain('胜出规则序号')
   })
 
+  it('K0–K3：系统底层四关都能渲染，第一屏就是要手写的字段', () => {
+    const k0 = plain(renderToString(<K0Level onExit={() => {}} />))
+    expect(k0).toContain('系统底层 · K0')
+    expect(k0).toContain('陷入内核')
+    expect(k0).toContain('你是一颗要响应 int 0x80 的 CPU')
+    expect(k0).toContain('查 IDT：算门地址')
+    expect(k0).toContain('门地址（4 位十六进制）')
+
+    const k1 = plain(renderToString(<K1Level onExit={() => {}} />))
+    expect(k1).toContain('系统底层 · K1')
+    expect(k1).toContain('五级流水线')
+    expect(k1).toContain('你是一颗 5 级顺序流水线的控制单元')
+    expect(k1).toContain('写出本拍 WB 退休的指令号与写回值')
+    expect(k1).toContain('本拍退休指令号（空泡写 0）')
+
+    const k2 = plain(renderToString(<K2Level onExit={() => {}} />))
+    expect(k2).toContain('系统底层 · K2')
+    expect(k2).toContain('冒险与转发')
+    expect(k2).toContain('写本拍 EX 级指令号、转发后的 a/b、是否 stall')
+    expect(k2).toContain('stall（0 或 1）')
+
+    const k3 = plain(renderToString(<K3Level onExit={() => {}} />))
+    expect(k3).toContain('系统底层 · K3')
+    expect(k3).toContain('乱序执行')
+    expect(k3).toContain('依赖检查：I2..I5 的第一个源寄存器由哪条指令产生')
+    expect(k3).toContain('第一个源寄存器的 producer 编号')
+  })
+
   it('信号关卡的后半段（编码、相关、调系数、蝶形、倒谱、综合链）也能渲染', () => {
     const restoreS2 = withSignalState(s2Quantize, (state) => state.phase === 1)
     try {
@@ -519,7 +548,8 @@ describe('界面渲染', () => {
     expect(nextScreenOf('a0')).toEqual({ screen: 'a1', label: 'A1 GF(2⁸) 实验室' })
     expect(nextScreenOf('s8')).toEqual({ screen: 'v0', label: 'V0 谐波与基频' })
     expect(nextScreenOf('v4')).toEqual({ screen: 'n0', label: 'N0 三次握手' })
-    expect(nextScreenOf('n4')).toBeNull()
+    expect(nextScreenOf('n4')).toEqual({ screen: 'k0', label: 'K0 陷入内核' })
+    expect(nextScreenOf('k3')).toBeNull()
   })
 })
 
