@@ -5,6 +5,7 @@
  * ready 为 true 才可点；其余是"留坑"，只在规划区里露个名字。
  */
 
+import { LANG_LEVELS } from './lang'
 import { NET_LEVELS } from './net'
 import { SIGNAL_LEVELS } from './signal'
 import { SPEECH_LEVELS } from './speech'
@@ -321,42 +322,15 @@ export const LEVELS: readonly LevelEntry[] = [
   })),
 
   // ---- 形式语法 ----
-  {
-    id: 'l0',
-    board: 'lang',
-    code: 'L0',
-    title: '正则到 DFA',
-    tagline: '子集构造逐子集',
-    minutes: 15,
-    ready: false,
-  },
-  {
-    id: 'l1',
-    board: 'lang',
-    code: 'L1',
-    title: '推导与 PDA',
-    tagline: '推导树、二义性、栈',
-    minutes: 15,
-    ready: false,
-  },
-  {
-    id: 'l2',
-    board: 'lang',
-    code: 'L2',
-    title: 'LR 分析表',
-    tagline: '读表移进与归约',
-    minutes: 20,
-    ready: false,
-  },
-  {
-    id: 'l3',
-    board: 'lang',
-    code: 'L3',
-    title: 'AST 与解释执行',
-    tagline: '从 token 到结果',
-    minutes: 15,
-    ready: false,
-  },
+  ...LANG_LEVELS.map((level) => ({
+    id: level.id,
+    board: 'lang' as const,
+    code: level.code,
+    title: level.title,
+    tagline: level.role,
+    minutes: level.minutes,
+    ready: true,
+  })),
 
   // ---- 信号世界 ----
   ...SIGNAL_LEVELS.map((level) => ({

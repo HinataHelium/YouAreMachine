@@ -32,6 +32,7 @@ import {
   P3Level,
   P4Level,
 } from '../src/ui/LabLevels'
+import { L0Level, L1Level, L2Level, L3Level } from '../src/ui/LangLevels'
 import { N0Level, N1Level, N2Level, N3Level, N4Level } from '../src/ui/NetLevels'
 import { LevelNavContext } from '../src/ui/nav'
 import {
@@ -333,6 +334,35 @@ describe('界面渲染', () => {
     expect(k3).toContain('第一个源寄存器的 producer 编号')
   })
 
+  it('L0–L3：形式语法四关都能渲染，第一屏就是要手写的字段', () => {
+    const l0 = plain(renderToString(<L0Level onExit={() => {}} />))
+    expect(l0).toContain('形式语法 · L0')
+    expect(l0).toContain('子集构造')
+    expect(l0).toContain('你是把 ε-NFA 确定化成 DFA 的子集构造器')
+    expect(l0).toContain('NFA 状态')
+    expect(l0).toContain('开始状态的 ε-闭包')
+
+    const l1 = plain(renderToString(<L1Level onExit={() => {}} />))
+    expect(l1).toContain('形式语法 · L1')
+    expect(l1).toContain('下推自动机')
+    expect(l1).toContain('你是识别 a^k b^k 的 PDA 栈控制器')
+    expect(l1).toContain('压 A')
+    expect(l1).toContain('最左推导的产生式编号')
+
+    const l2 = plain(renderToString(<L2Level onExit={() => {}} />))
+    expect(l2).toContain('形式语法 · L2')
+    expect(l2).toContain('SLR 分析表')
+    expect(l2).toContain('你是 LR 分析器的驱动程序')
+    expect(l2).toContain('GOTO E')
+    expect(l2).toContain('动作编码')
+
+    const l3 = plain(renderToString(<L3Level onExit={() => {}} />))
+    expect(l3).toContain('形式语法 · L3')
+    expect(l3).toContain('表达式解释器')
+    expect(l3).toContain('第 1 段 · 词法：把表达式切成 token 流（多位数不能拆开）')
+    expect(l3).toContain('token 流')
+  })
+
   it('信号关卡的后半段（编码、相关、调系数、蝶形、倒谱、综合链）也能渲染', () => {
     const restoreS2 = withSignalState(s2Quantize, (state) => state.phase === 1)
     try {
@@ -549,7 +579,8 @@ describe('界面渲染', () => {
     expect(nextScreenOf('s8')).toEqual({ screen: 'v0', label: 'V0 谐波与基频' })
     expect(nextScreenOf('v4')).toEqual({ screen: 'n0', label: 'N0 三次握手' })
     expect(nextScreenOf('n4')).toEqual({ screen: 'k0', label: 'K0 陷入内核' })
-    expect(nextScreenOf('k3')).toBeNull()
+    expect(nextScreenOf('k3')).toEqual({ screen: 'l0', label: 'L0 子集构造' })
+    expect(nextScreenOf('l3')).toBeNull()
   })
 })
 

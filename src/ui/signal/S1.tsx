@@ -201,60 +201,58 @@ function S1Stage({ level }: { level: SignalDriver<S1State, S1Op> }) {
       ) : null}
 
       {state.phase === 1 ? (
-        <>
-          {state.guess === null ? (
-            <>
-              <NumberInput
-                label="表观频率（Hz）：数竖条隔几个采样点重复一次，T 的倒数是？"
-                placeholder="0.0"
-                button="提交频率"
-                onSubmit={(value) => level.run({ kind: 'guess', freq: value })}
-              />
-              <p className="hint">
-                不看别人算的残差：只看这些竖条多久重复一次，自己把周期换算成频率。
-              </p>
-            </>
-          ) : (
-            <>
-              <p className="hint">
-                你测到的是 {state.guess} Hz。分离实验要做两套最小二乘拟合（单音 {apparent} Hz 与{' '}
-                {state.f1} Hz + {state.f2} Hz 双音），机器规模 —— 点下去记 1 次代做，残差会摊出来。
-              </p>
-              {state.demixProbe ? (
-                <Callout tone="ok" title="分离实验">
-                  <dl className="sig-probe">
-                    <div>
-                      <dt>送出</dt>
-                      <dd>{state.demixProbe.sent}</dd>
-                    </div>
-                    <div>
-                      <dt>拟合</dt>
-                      <dd>{state.demixProbe.back}</dd>
-                    </div>
-                    <div>
-                      <dt>残差</dt>
-                      <dd>{state.demixProbe.residual}</dd>
-                    </div>
-                  </dl>
-                  <p>
-                    两套模型给出同一批点、残差都在数值噪声量级：这批采样点没有区分它们的能力。
-                    不是算错了，是 {state.f2} Hz 折回来正好落在 {apparent} Hz 上，信息真的丢了。
-                  </p>
-                </Callout>
-              ) : (
-                <div className="op-row">
-                  <button
-                    type="button"
-                    className="btn btn-primary"
-                    onClick={() => level.run({ kind: 'demix' })}
-                  >
-                    授权机器代做分离实验（记 1 次代做）
-                  </button>
-                </div>
-              )}
-            </>
-          )}
-        </>
+        state.guess === null ? (
+          <>
+            <NumberInput
+              label="表观频率（Hz）：数竖条隔几个采样点重复一次，T 的倒数是？"
+              placeholder="0.0"
+              button="提交频率"
+              onSubmit={(value) => level.run({ kind: 'guess', freq: value })}
+            />
+            <p className="hint">
+              不看别人算的残差：只看这些竖条多久重复一次，自己把周期换算成频率。
+            </p>
+          </>
+        ) : (
+          <>
+            <p className="hint">
+              你测到的是 {state.guess} Hz。分离实验要做两套最小二乘拟合（单音 {apparent} Hz 与{' '}
+              {state.f1} Hz + {state.f2} Hz 双音），机器规模 —— 点下去记 1 次代做，残差会摊出来。
+            </p>
+            {state.demixProbe ? (
+              <Callout tone="ok" title="分离实验">
+                <dl className="sig-probe">
+                  <div>
+                    <dt>送出</dt>
+                    <dd>{state.demixProbe.sent}</dd>
+                  </div>
+                  <div>
+                    <dt>拟合</dt>
+                    <dd>{state.demixProbe.back}</dd>
+                  </div>
+                  <div>
+                    <dt>残差</dt>
+                    <dd>{state.demixProbe.residual}</dd>
+                  </div>
+                </dl>
+                <p>
+                  两套模型给出同一批点、残差都在数值噪声量级：这批采样点没有区分它们的能力。
+                  不是算错了，是 {state.f2} Hz 折回来正好落在 {apparent} Hz 上，信息真的丢了。
+                </p>
+              </Callout>
+            ) : (
+              <div className="op-row">
+                <button
+                  type="button"
+                  className="btn btn-primary"
+                  onClick={() => level.run({ kind: 'demix' })}
+                >
+                  授权机器代做分离实验（记 1 次代做）
+                </button>
+              </div>
+            )}
+          </>
+        )
       ) : null}
 
       {state.phase === 2 ? (
