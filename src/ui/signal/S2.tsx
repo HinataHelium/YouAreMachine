@@ -13,7 +13,7 @@ import { quantizationSnrDb, sine } from '../../domains/dsp'
 import { SignalShell } from './SignalShell'
 import type { SignalDriver } from './useSignal'
 import { useSignalLevel } from './useSignal'
-import { BitToggles, LevelLadder } from './widgets'
+import { BitToggles, NumberField } from './widgets'
 
 export function S2Level({ onExit }: { onExit: () => void }) {
   const level = useSignalLevel(s2Quantize, 'signal-s2', describeS2)
@@ -71,9 +71,22 @@ function S2Stage({ level }: { level: SignalDriver<S2State, S2Op> }) {
             <span>误差 {num(((reconstruction ?? 0) - value) * 2 ** state.bits, 2)} LSB</span>
           </div>
         ) : (
-          <p className="hint">右边选一个档位。规则卡写的是 floor，不是四舍五入。</p>
+          <p className="hint">
+            档位码自己算：floor(value × 2^bits)，写进下面的框。规则是 floor，不是四舍五入。
+          </p>
         )}
       </div>
+
+      {state.chosenCode === null &&
+      state.phase !== 1 &&
+      !(state.phase === 2 && state.bits !== S2_REDUCED_BITS) ? (
+        <NumberField
+          label={`第 ${Math.min(state.index + 1, state.values.length)} 个样本的档位码（0–${2 ** state.bits - 1}）`}
+          placeholder="0"
+          button="选中这一档"
+          onSubmit={(code) => level.run({ kind: 'chooseCode', code })}
+        />
+      ) : null}
 
       {state.phase === 2 && state.bits !== S2_REDUCED_BITS ? (
         <div className="op-row">
@@ -90,12 +103,6 @@ function S2Stage({ level }: { level: SignalDriver<S2State, S2Op> }) {
 
       {state.phase !== 3 ? (
         <div className="sig-quant-body">
-          <LevelLadder
-            bits={state.bits}
-            selected={state.chosenCode}
-            onPick={(picked) => level.run({ kind: 'chooseCode', code: picked })}
-            disabled={state.phase === 1 || (state.phase === 2 && state.bits !== S2_REDUCED_BITS)}
-          />
           <div className="sig-encode">
             <span className="sig-choice-label">码字（{state.bits} 位，左边是 MSB）</span>
             <BitToggles

@@ -250,7 +250,7 @@ export const s7Modulation: Machine<S7State, S7Op, void> = {
         if (state.beta !== 2) {
           return fail(
             state,
-            `先把 β 调到 2；当前 β = ${state.beta}，卡森带宽 ${num(carsonBandwidth(state.beta, S7_MESSAGE))} Hz。`,
+            `先把 β 调到带宽不超过 12 Hz 的最大档；当前 β = ${state.beta}，卡森带宽 ${num(carsonBandwidth(state.beta, S7_MESSAGE))} Hz。`,
           )
         }
         return ok({ ...state, detector: op.value, phase: 3 })
@@ -310,7 +310,10 @@ export function describeS7(state: S7State): SignalView {
         label: '当前状态',
         value: `${state.kind.toUpperCase()}，载波 ${state.carrier} Hz，调制度 m = ${state.depth}`,
       },
-      { label: '本步输入', value: '把载波调到 20 Hz，把 m 调到 1' },
+      {
+        label: '本步输入',
+        value: '把载波调到频谱中间那根谱线的频率；把 m 调到包络最低点刚好触零的临界值',
+      },
       {
         label: '输出',
         value: `载波 ${components[0]?.amplitude} + 边带 ${components[1]?.amplitude}（±${S7_MESSAGE} Hz）`,
@@ -333,7 +336,7 @@ export function describeS7(state: S7State): SignalView {
         label: '当前状态',
         value: `FM，载波 ${state.carrier} Hz，β = ${state.beta}，卡森带宽 ${num(bandwidth)} Hz`,
       },
-      { label: '本步输入', value: '把 β 调到 2，然后选鉴频器' },
+      { label: '本步输入', value: '把 β 调到「卡森带宽 2(β+1)·fm ≤ 12 Hz」的最大档，然后选鉴频器' },
       { label: '输出', value: '瞬时频率偏离载波，幅度保持恒定' },
       { label: '状态怎么变', value: 'FM 用更宽的带宽换更好的抗噪性；包络检波对 FM 无效' },
     )

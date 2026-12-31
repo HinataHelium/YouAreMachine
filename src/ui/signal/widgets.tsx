@@ -1,8 +1,104 @@
 /** 信号关卡共用的小控件：步进器、选项、位开关、量化梯、延迟线、复平面。 */
 
-import type { MouseEvent } from 'react'
+import { type MouseEvent, useState } from 'react'
 import { clamp } from '../../domains/dsp'
 import { pointerToBox } from './pointer'
+
+/** 数值输入：玩家自己把结果写出来（整数用 decimal=false，小数用 decimal=true） */
+export function NumberField({
+  label,
+  placeholder,
+  button,
+  onSubmit,
+  disabled = false,
+  decimal = false,
+}: {
+  readonly label: string
+  readonly placeholder?: string
+  readonly button: string
+  readonly onSubmit: (value: number) => void
+  readonly disabled?: boolean
+  readonly decimal?: boolean
+}) {
+  const [text, setText] = useState('')
+  const parsed = decimal ? Number.parseFloat(text) : Number.parseInt(text, 10)
+  const ready = Number.isFinite(parsed)
+  return (
+    <form
+      className="lab-hex-form"
+      onSubmit={(event) => {
+        event.preventDefault()
+        if (!ready || disabled) return
+        onSubmit(parsed)
+        setText('')
+      }}
+    >
+      <label className="hex-field">
+        <span>{label}</span>
+        <input
+          className="hex-input hex-input-wide"
+          value={text}
+          placeholder={placeholder ?? (decimal ? '0.0' : '0')}
+          spellCheck={false}
+          inputMode={decimal ? 'decimal' : 'numeric'}
+          disabled={disabled}
+          onChange={(event) =>
+            setText(event.target.value.replace(decimal ? /[^0-9.+-]/g : /[^0-9-]/g, ''))
+          }
+        />
+      </label>
+      <button type="submit" className="btn btn-primary" disabled={!ready || disabled}>
+        {button}
+      </button>
+    </form>
+  )
+}
+
+/** 整数序列输入：空白或逗号分隔，例如位反转顺序「0 2 1 3」 */
+export function NumberListField({
+  label,
+  placeholder,
+  button,
+  onSubmit,
+  disabled = false,
+}: {
+  readonly label: string
+  readonly placeholder?: string
+  readonly button: string
+  readonly onSubmit: (values: readonly number[]) => void
+  readonly disabled?: boolean
+}) {
+  const [text, setText] = useState('')
+  const values = (text.match(/-?\d+/g) ?? []).map((part) => Number.parseInt(part, 10))
+  const ready = values.length > 0
+  return (
+    <form
+      className="lab-hex-form"
+      onSubmit={(event) => {
+        event.preventDefault()
+        if (!ready || disabled) return
+        onSubmit(values)
+        setText('')
+      }}
+    >
+      <label className="hex-field">
+        <span>{label}</span>
+        <input
+          className="hex-input hex-input-wide"
+          value={text}
+          placeholder={placeholder}
+          spellCheck={false}
+          inputMode="text"
+          disabled={disabled}
+          onChange={(event) => setText(event.target.value.replace(/[^0-9,\s-]/g, ''))}
+        />
+      </label>
+      <button type="submit" className="btn btn-primary" disabled={!ready || disabled}>
+        {button}
+      </button>
+    </form>
+  )
+}
 
 export function Stepper({
   label,

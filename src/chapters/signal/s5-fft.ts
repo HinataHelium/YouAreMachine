@@ -43,6 +43,16 @@ import type {
 } from './common'
 import { classifyResidual, fail, num, ok, probeLoss, referenceOf, residualText } from './common'
 
+/** 位反转重排后的原始下标顺序（N=4 → [0, 2, 1, 3]） */
+export function s5BitReverseOrder(size: number): readonly number[] {
+  const bits = Math.round(Math.log2(size))
+  return Array.from({ length: size }, (_, index) => {
+    let out = 0
+    for (let i = 0; i < bits; i++) out |= ((index >> i) & 1) << (bits - 1 - i)
+    return out
+  })
+}
+
 export interface S5State extends SignalState {
   readonly x: readonly number[]
   readonly dftK: number
@@ -57,7 +67,7 @@ export interface S5State extends SignalState {
 
 export type S5Op =
   | { readonly kind: 'placeDft'; readonly re: number; readonly im: number }
-  | { readonly kind: 'reverseInput' }
+  | { readonly kind: 'reverseInput'; readonly order?: readonly number[] }
   | { readonly kind: 'pickTwiddle'; readonly k: number }
   | {
       readonly kind: 'commitButterfly'
@@ -232,7 +242,8 @@ export const s5Fft: Machine<S5State, S5Op, void> = {
       return { kind: 'placeDft', re: target.re, im: target.im }
     }
     if (state.phase === 1) {
-      if (!state.reversed) return { kind: 'reverseInput' }
+      if (!state.reversed)
+        return { kind: 'reverseInput', order: s5BitReverseOrder(state.fftValues.length) }
       const plan = s5Plan(state)
       if (!plan) return null
       if (state.twiddle === null) return { kind: 'pickTwiddle', k: plan.wK }
@@ -291,6 +302,16 @@ export const s5Fft: Machine<S5State, S5Op, void> = {
     if (state.phase === 1) {
       if (op.kind === 'reverseInput') {
         if (state.reversed) return fail(state, '输入已经按位倒序过了')
+        const size = state.fftValues.length
+        const bits = Math.round(Math.log2(size))
+        const order = s5BitReverseOrder(size)
+        const given = op.order ?? []
+        if (given.length !== order.length || given.some((value, index) => value !== order[index])) {
+          return fail(
+            state,
+            `位反转重排：把下标 0–${size - 1} 写成 ${bits} 位二进制，位数倒过来读，按新位置排。你写的顺序是 [${given.join(', ')}]。`,
+          )
+        }
         return ok({ ...state, reversed: true, fftValues: bitReverseOrder(state.fftValues) })
       }
       if (!state.reversed) {
@@ -319,7 +340,7 @@ export const s5Fft: Machine<S5State, S5Op, void> = {
       if (!matches) {
         return fail(
           state,
-          `a = ${formatComplex(a)}，b = ${formatComplex(b)}，W = ${formatComplex(plan.w)}；W·b = ${formatComplex(result.product)}，a + W·b = ${formatComplex(result.sum)}，a − W·b = ${formatComplex(result.diff)}。你写的是 ${formatComplex({ re: op.sumRe, im: op.sumIm })} 和 ${formatComplex({ re: op.diffRe, im: op.diffIm })}。`,
+          `a = ${formatComplex(a)}，b = ${formatComplex(b)}，W = ${formatComplex(plan.w)}。先算 W·b，再算 a + W·b 和 a − W·b；你写的是 ${formatComplex({ re: op.sumRe, im: op.sumIm })} 和 ${formatComplex({ re: op.diffRe, im: op.diffIm })}，其中至少一个不对。`,
         )
       }
       const fftValues = [...state.fftValues]

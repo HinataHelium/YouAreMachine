@@ -35,7 +35,7 @@ export interface S3State extends SignalState {
 }
 
 export type S3Op =
-  | { readonly kind: 'toggleFlip' }
+  | { readonly kind: 'toggleFlip'; readonly values?: readonly number[] }
   | { readonly kind: 'switchMode'; readonly mode: S3Mode }
   | { readonly kind: 'tap'; readonly k: number }
   | { readonly kind: 'commit'; readonly value: number }
@@ -171,7 +171,8 @@ export const s3Convolution: Machine<S3State, S3Op, void> = {
 
   expected(state) {
     if (state.finished) return null
-    if (state.phase === 0 && !state.flipped) return { kind: 'toggleFlip' }
+    if (state.phase === 0 && !state.flipped)
+      return { kind: 'toggleFlip', values: [...state.h].reverse() }
     if (state.phase === 1) return { kind: 'switchMode', mode: 'corr' }
     if (state.phase === 0 || state.phase === 2) {
       const m = state.h.length
@@ -190,6 +191,17 @@ export const s3Convolution: Machine<S3State, S3Op, void> = {
       if (state.phase !== 0) return fail(state, '相关不需要翻转 h')
       if (state.n > 0 || state.tapped.length > 0) {
         return fail(state, '延迟线已经滑起来了，现在不能反悔翻转方向；撤销或重来')
+      }
+      const flipped = [...state.h].reverse()
+      if (
+        !op.values ||
+        op.values.length !== flipped.length ||
+        op.values.some((value, index) => value !== flipped[index])
+      ) {
+        return fail(
+          state,
+          `把 h = [${state.h.join(', ')}] 倒过来写：最后一个变第一个。你写的是 [${(op.values ?? []).join(', ')}]。`,
+        )
       }
       return ok({ ...state, flipped: !state.flipped })
     }

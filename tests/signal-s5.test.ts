@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest'
 import {
   S5_TONE_A,
   S5_TONE_B,
+  s5BitReverseOrder,
   s5DftTruth,
   s5Fft,
   s5WindowReport,
@@ -20,6 +21,28 @@ describe('S5 · DFT 与 FFT', () => {
     expect(end?.revProbe?.verdict).toBe('partial')
     expect(end?.revProbe?.residual).toContain('回环偏差')
     expect(end?.finished).toBe(true)
+  })
+
+  it('位反转顺序要自己写出来：不写或写错都被拒', () => {
+    let state = s5Fft.init(SEED, ASSIST_GUIDED)
+    while (state.phase === 0) {
+      const op = s5Fft.expected(state)
+      if (!op) throw new Error('no dft op')
+      const result = s5Fft.step(state, op)
+      if (!result.ok) throw new Error(result.misstep.message)
+      state = result.state
+    }
+    const missing = s5Fft.step(state, { kind: 'reverseInput' })
+    expect(missing.ok).toBe(false)
+    const wrong = s5Fft.step(state, { kind: 'reverseInput', order: [0, 1, 2, 3] })
+    expect(wrong.ok).toBe(false)
+    if (!wrong.ok) expect(wrong.misstep.message).not.toContain('[0, 2, 1, 3]')
+    const right = s5Fft.step(state, {
+      kind: 'reverseInput',
+      order: s5BitReverseOrder(state.fftValues.length),
+    })
+    expect(right.ok).toBe(true)
+    expect(s5BitReverseOrder(4)).toEqual([0, 2, 1, 3])
   })
 
   it('DFT 表与参考实现逐项一致', () => {

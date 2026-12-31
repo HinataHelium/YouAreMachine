@@ -31,7 +31,13 @@ import { SignalShell } from './SignalShell'
 import { Spectrum } from './Spectrum'
 import type { SignalDriver } from './useSignal'
 import { useSignalLevel } from './useSignal'
-import { ChoiceButtons, ComplexPlane, ComplexStepper } from './widgets'
+import {
+  ChoiceButtons,
+  ComplexPlane,
+  ComplexStepper,
+  NumberField,
+  NumberListField,
+} from './widgets'
 
 const VECTOR_TONES = ['main', 'warm', 'ok', 'ghost'] as const
 
@@ -152,15 +158,12 @@ function ButterflyStage({ level }: { level: SignalDriver<S5State, S5Op> }) {
         <p className="hint">
           4 点 FFT 分 2 级，每级 2 个蝶形。位反转之后，同一个蝶形的两个输入只相隔固定步长。
         </p>
-        <div className="op-row">
-          <button
-            type="button"
-            className="btn btn-primary"
-            onClick={() => level.run({ kind: 'reverseInput' })}
-          >
-            按位倒序重排
-          </button>
-        </div>
+        <NumberListField
+          label="重排后的下标顺序（写出新数组每个位置原来是谁，空格分隔）"
+          placeholder="0 1 2 3"
+          button="按位倒序重排"
+          onSubmit={(order) => level.run({ kind: 'reverseInput', order })}
+        />
       </div>
     )
   }
@@ -185,11 +188,6 @@ function ButterflyStage({ level }: { level: SignalDriver<S5State, S5Op> }) {
 
   const a = state.fftValues[plan.a] ?? { re: 0, im: 0 }
   const b = state.fftValues[plan.b] ?? { re: 0, im: 0 }
-  const w = twiddle(plan.wN, plan.wK)
-  const twiddleChoices = Array.from({ length: plan.size / 2 }, (_, k) => ({
-    value: k,
-    label: `W_${plan.size}^${k} = ${formatComplex(twiddle(plan.size, k))}`,
-  }))
 
   return (
     <div className="task-card">
@@ -207,17 +205,13 @@ function ButterflyStage({ level }: { level: SignalDriver<S5State, S5Op> }) {
         </div>
         <div className="sig-butterfly-op">× W</div>
         <div className="sig-butterfly-twiddle">
-          {twiddleChoices.map((choice) => (
-            <button
-              key={`w-${choice.value}`}
-              type="button"
-              className={state.twiddle === choice.value ? 'btn is-active' : 'btn'}
-              onClick={() => level.run({ kind: 'pickTwiddle', k: choice.value })}
-              disabled={state.twiddle !== null}
-            >
-              {choice.label}
-            </button>
-          ))}
+          <NumberField
+            label={`旋转因子指数 k：W_${plan.size}^k = e^(−j·2πk/${plan.size})，k 取 0…${plan.size / 2 - 1}`}
+            placeholder="0"
+            button="选旋转因子"
+            onSubmit={(k) => level.run({ kind: 'pickTwiddle', k })}
+            disabled={state.twiddle !== null}
+          />
         </div>
         <div className="sig-butterfly-formula">a + W·b = ? &nbsp;&nbsp; a − W·b = ?</div>
       </div>
@@ -255,7 +249,7 @@ function ButterflyStage({ level }: { level: SignalDriver<S5State, S5Op> }) {
         </div>
       ) : (
         <p className="hint">
-          先选这一级的旋转因子。第一级只有 W_2^0 = 1；第二级才是 W_4^0 和 W_4^1 = −j。
+          先定这一级的旋转因子指数 k：W_N^k = e^(−j·2πk/N)。本级 N = {plan.size}，k 从 0 起。
         </p>
       )}
 
@@ -274,7 +268,9 @@ function ButterflyStage({ level }: { level: SignalDriver<S5State, S5Op> }) {
       <div className="sig-chip-row">
         <span className="badge">直接 DFT：16 次复数乘</span>
         <span className="badge">FFT：4 次复数乘 · 2 级</span>
-        <span className="badge">当前 W = {formatComplex(w)}</span>
+        {state.twiddle === null ? null : (
+          <span className="badge">本蝶形 W = {formatComplex(twiddle(plan.wN, state.twiddle))}</span>
+        )}
       </div>
     </div>
   )

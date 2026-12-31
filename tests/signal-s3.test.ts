@@ -10,6 +10,11 @@ import { convolve, correlate } from '../src/domains/dsp'
 
 const SEED = 's3-test'
 
+/** 翻转 h 必须由玩家写出倒过来的序列 */
+function flip(state: ReturnType<typeof s3Convolution.init>) {
+  return s3Convolution.step(state, { kind: 'toggleFlip', values: [...state.h].reverse() })
+}
+
 describe('S3 · 卷积与相关', () => {
   it('自动通关：卷积全输出 + 相关全输出 + 逆回放实验', () => {
     const run = runToEnd(s3Convolution, s3Convolution.init(SEED, ASSIST_GUIDED))
@@ -32,9 +37,21 @@ describe('S3 · 卷积与相关', () => {
     expect(wrong.misstep.message).toContain('相关')
   })
 
+  it('翻转 h 要自己写出倒序，不写或写错都被拒', () => {
+    const state = s3Convolution.init(SEED, ASSIST_GUIDED)
+    const missing = s3Convolution.step(state, { kind: 'toggleFlip' })
+    expect(missing.ok).toBe(false)
+    const wrong = s3Convolution.step(state, { kind: 'toggleFlip', values: [...state.h] })
+    expect(wrong.ok).toBe(false)
+    if (!wrong.ok) expect(wrong.state.flipped).toBe(false)
+    const right = flip(state)
+    expect(right.ok).toBe(true)
+    if (right.ok) expect(right.state.flipped).toBe(true)
+  })
+
   it('漏抽头时不许写输出', () => {
     const start = s3Convolution.init(SEED, ASSIST_GUIDED)
-    const flipped = s3Convolution.step(start, { kind: 'toggleFlip' })
+    const flipped = flip(start)
     if (!flipped.ok) throw new Error('flip')
     const firstTap = s3Convolution.step(flipped.state, { kind: 'tap', k: 0 })
     if (!firstTap.ok) throw new Error('tap')
@@ -46,7 +63,7 @@ describe('S3 · 卷积与相关', () => {
 
   it('输出写错时报出完整的乘加式子', () => {
     const start = s3Convolution.init(SEED, ASSIST_GUIDED)
-    const flipped = s3Convolution.step(start, { kind: 'toggleFlip' })
+    const flipped = flip(start)
     if (!flipped.ok) throw new Error('flip')
     let current = flipped
     for (const k of [0, 1]) {
@@ -63,7 +80,7 @@ describe('S3 · 卷积与相关', () => {
 
   it('窗口与延迟线一致', () => {
     const start = s3Convolution.init(SEED, ASSIST_GUIDED)
-    const flipped = s3Convolution.step(start, { kind: 'toggleFlip' })
+    const flipped = flip(start)
     if (!flipped.ok) throw new Error('flip')
     const taps = s3Taps(flipped.state)
     expect(taps).toHaveLength(flipped.state.h.length)

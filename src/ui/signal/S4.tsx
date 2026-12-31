@@ -20,7 +20,7 @@ import { Scope, type ScopeSeries } from './Scope'
 import { SignalShell } from './SignalShell'
 import type { SignalDriver } from './useSignal'
 import { useSignalLevel } from './useSignal'
-import { ChoiceButtons, ComplexPlane, DelayLine, Stepper } from './widgets'
+import { ChoiceButtons, ComplexPlane, DelayLine, NumberField, Stepper } from './widgets'
 
 export function S4Level({ onExit }: { onExit: () => void }) {
   const level = useSignalLevel(s4Filter, 'signal-s4', describeS4)
@@ -116,8 +116,8 @@ function S4Stage({ level }: { level: SignalDriver<S4State, S4Op> }) {
         <ChoiceButtons
           label="反馈来源"
           choices={[
-            { value: 'prev', label: 'y[n−1]（上一周期）', hint: '因果系统唯一允许的选择' },
-            { value: 'current', label: 'y[n]（本周期）', hint: '本周期还没算出来' },
+            { value: 'prev', label: 'y[n−1]（上一周期）' },
+            { value: 'current', label: 'y[n]（本周期）' },
           ]}
           value={state.feedbackSource}
           onPick={(source) =>
@@ -240,11 +240,11 @@ function TuneStage({ level }: { level: SignalDriver<S4State, S4Op> }) {
           {ok ? '✓ 正好是一半' : '目标：fs/4 = DC / 2'}
         </span>
       </div>
-      <ChoiceButtons
-        label="b1"
-        choices={[0, 1, 2, 3, 4].map((value) => ({ value, label: `b1 = ${value}` }))}
-        value={b1}
-        onPick={(value) => level.run({ kind: 'setB1', value })}
+      <NumberField
+        label="b1（0–4 的整数）：让 fs/4 处增益是 DC 处的一半"
+        placeholder="0"
+        button="设定 b1"
+        onSubmit={(value) => level.run({ kind: 'setB1', value })}
       />
       <p className="hint">
         b = [1, b1, 1] 的频响是 |b1 + 2cos ω|。在 ω = π/2 处只剩 b1，在 DC 处是 b1 + 2；

@@ -183,7 +183,8 @@ describe('界面渲染', () => {
     const s2 = plain(renderToString(<S2Level onExit={() => {}} />))
     expect(s2).toContain('量化与编码')
     expect(s2).toContain('你是一台 ADC')
-    expect(countMatches(s2, /class="sig-level[ "]/g)).toBe(8)
+    expect(s2).toContain('选中这一档')
+    expect(s2).not.toContain('sig-level')
     expect(countMatches(s2, /class="sig-bit[ "]/g)).toBe(3)
     expect(s2).toContain('锁存')
 

@@ -13,7 +13,7 @@ import { Scope, type ScopeSeries } from './Scope'
 import { SignalShell } from './SignalShell'
 import type { SignalDriver } from './useSignal'
 import { useSignalLevel } from './useSignal'
-import { DelayLine, Stepper } from './widgets'
+import { DelayLine, NumberListField, Stepper } from './widgets'
 
 export function S3Level({ onExit }: { onExit: () => void }) {
   const level = useSignalLevel(s3Convolution, 'signal-s3', describeS3)
@@ -145,13 +145,12 @@ function S3Stage({ level }: { level: SignalDriver<S3State, S3Op> }) {
 
       {state.mode === 'conv' && !state.flipped ? (
         <div className="op-row">
-          <button
-            type="button"
-            className="btn btn-primary"
-            onClick={() => level.run({ kind: 'toggleFlip' })}
-          >
-            翻转 h
-          </button>
+          <NumberListField
+            label={`翻转 h = [${state.h.join(', ')}]（倒过来写，空格或逗号分隔）`}
+            placeholder="例如 3 2 1"
+            button="翻转 h"
+            onSubmit={(values) => level.run({ kind: 'toggleFlip', values })}
+          />
           <span className="badge badge-warn">不翻转就乘加，你算的是相关</span>
         </div>
       ) : null}

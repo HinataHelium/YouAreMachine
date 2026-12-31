@@ -1,7 +1,5 @@
-import { num } from '../../chapters/signal/common'
 import {
   describeS7,
-  S7_DEPTHS,
   S7_FS,
   S7_MESSAGE,
   S7_META,
@@ -20,7 +18,7 @@ import { SignalShell } from './SignalShell'
 import { Spectrum } from './Spectrum'
 import type { SignalDriver } from './useSignal'
 import { useSignalLevel } from './useSignal'
-import { ChoiceButtons } from './widgets'
+import { ChoiceButtons, NumberField } from './widgets'
 
 export function S7Level({ onExit }: { onExit: () => void }) {
   const level = useSignalLevel(s7Modulation, 'signal-s7', describeS7)
@@ -82,24 +80,29 @@ function S7Stage({ level }: { level: SignalDriver<S7State, S7Op> }) {
 
       {state.phase === 0 ? (
         <>
-          <ChoiceButtons
-            label="载波 / Hz"
-            choices={[10, 20, 40].map((value) => ({ value, label: `${value} Hz` }))}
-            value={state.carrier}
-            onPick={(value) => level.run({ kind: 'setCarrier', value })}
+          <NumberField
+            label="载波 / Hz（读出频谱中间那根谱线的频率）"
+            decimal
+            placeholder="0"
+            button="设定载波"
+            onSubmit={(value) => level.run({ kind: 'setCarrier', value })}
           />
-          <ChoiceButtons
-            label="调制度 m"
-            choices={S7_DEPTHS.map((value) => ({ value, label: String(value) }))}
-            value={state.depth}
-            onPick={(value) => level.run({ kind: 'setDepth', value })}
+          <NumberField
+            label="调制度 m（让包络最低点刚好触零的临界值）"
+            decimal
+            placeholder="0"
+            button="设定 m"
+            onSubmit={(value) => level.run({ kind: 'setDepth', value })}
           />
           {overmodulated ? (
             <p className="hint sig-warn">
               m = {state.depth} &gt; 1：包络过零，包络检波会把相位翻转误当成幅度 —— 这就是过调制。
             </p>
           ) : (
-            <p className="hint">目标：载波 20 Hz、m = 1。m = 1 时边带幅度是载波的一半。</p>
+            <p className="hint">
+              目标：载波取频谱中间那根谱线；m
+              取「包络最低点刚好触零」的临界值（此时边带幅度是载波的一半）。
+            </p>
           )}
         </>
       ) : null}
@@ -136,11 +139,11 @@ function S7Stage({ level }: { level: SignalDriver<S7State, S7Op> }) {
           </div>
         ) : (
           <>
-            <ChoiceButtons
-              label="调制指数 β"
-              choices={[1, 2, 4].map((value) => ({ value, label: `β = ${value}` }))}
-              value={state.beta}
-              onPick={(value) => level.run({ kind: 'setBeta', value })}
+            <NumberField
+              label="调制指数 β（整数）：让卡森带宽 2(β+1)·fm 不超过 12 Hz 的最大档"
+              placeholder="0"
+              button="设定 β"
+              onSubmit={(value) => level.run({ kind: 'setBeta', value })}
             />
             <ChoiceButtons<S7Detector>
               label="检波器"
@@ -153,7 +156,8 @@ function S7Stage({ level }: { level: SignalDriver<S7State, S7Op> }) {
               onPick={(value) => level.run({ kind: 'setDetector', value })}
             />
             <p className="hint">
-              FM 的包络是常数。β = 2 时卡森带宽 2(β+1)·fm = {num(2 * 3 * S7_MESSAGE)} Hz。
+              FM 的包络恒定。β 在「卡森带宽 2(β+1)·fm 不超过 12 Hz」的前提下取最大档；fm ={' '}
+              {S7_MESSAGE} Hz。
             </p>
           </>
         )
