@@ -1,9 +1,9 @@
 import type { LabMeta, LabView } from '../../chapters/lab/common'
 import { P0_CLOCKS, type P0State, p0Lcg } from '../../chapters/lab/p0'
-import { hex32, LCG_A, LCG_C } from '../../domains/prng'
+import { hex32 } from '../../domains/prng'
 import { LabShell } from './LabShell'
 import { useLabLevel } from './useLab'
-import { RegisterFile } from './widgets'
+import { Hex32Input, RegisterFile } from './widgets'
 
 const CLOCK_SLOTS = [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16] as const
 
@@ -23,9 +23,6 @@ export function describeP0(state: P0State): LabView {
 export function P0Level({ onExit }: { onExit: () => void }) {
   const level = useLabLevel(p0Lcg, 'prng-0', describeP0)
   const state = level.state
-  const product = LCG_A * state.x
-  const sum = product + LCG_C
-  const truncated = sum >>> 0
 
   return (
     <LabShell meta={P0_META} level={level} onExit={onExit}>
@@ -34,29 +31,22 @@ export function P0Level({ onExit }: { onExit: () => void }) {
           <span className="task-index">
             时钟 {state.clock} / {P0_CLOCKS}
           </span>
-          <h3>{state.clock < P0_CLOCKS ? '拨动时钟沿，截断到低 32 位' : '跑 8 位玩具破解'}</h3>
+          <h3>
+            {state.clock < P0_CLOCKS
+              ? `第 ${state.clock + 1} 拍：x ← (1664525 · x + 1013904223) mod 2³²`
+              : '跑 8 位玩具破解'}
+          </h3>
         </div>
 
         <RegisterFile regs={[{ name: 'x', value: state.x }]} active={['x']} />
-        <div className="lab-math">
-          <code>
-            {LCG_A} × 0x{hex32(state.x)} = {product}
-          </code>
-          <code>
-            + {LCG_C} = {sum}　→　低 32 位 0x{hex32(truncated)}
-          </code>
-        </div>
 
         {state.clock < P0_CLOCKS ? (
-          <div className="op-row">
-            <button
-              type="button"
-              className="btn btn-primary"
-              onClick={() => level.run({ kind: 'clock' })}
-            >
-              拨一个时钟
-            </button>
-          </div>
+          <Hex32Input
+            key={`clock-${state.clock}`}
+            label="下一拍的 x（自己乘、自己截断）"
+            onSubmit={(value) => level.run({ kind: 'clock', value })}
+            autoFocus
+          />
         ) : (
           <div className="op-row">
             <button

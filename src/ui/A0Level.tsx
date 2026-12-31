@@ -12,7 +12,7 @@ export function A0Level({ onExit }: { onExit: () => void }) {
   const [state, setState] = useState<A0State>(() => a0Bytes.init(START_SEED, ASSIST_GUIDED))
   const [error, setError] = useState<string | null>(null)
   const [wrongCell, setWrongCell] = useState<number | null>(null)
-  const [hintOn, setHintOn] = useState(true)
+  const [hintOn, setHintOn] = useState(false)
   const [pulses, firePulses] = usePulses()
 
   const solved = a0Bytes.status(state) === 'solved'
@@ -122,7 +122,7 @@ export function A0Level({ onExit }: { onExit: () => void }) {
               />
               <span>高亮正确格子</span>
             </label>
-            <p className="hint">第一次玩建议开着，熟了就关掉。</p>
+            <p className="hint">默认是关的：列主序 i%4 / i/4 自己算。实在卡住再勾开对照。</p>
           </div>
           <div className="side-block">
             <h3>本关</h3>

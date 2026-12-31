@@ -115,25 +115,74 @@ describe('P0 · 32 位 LCG 状态寄存器', () => {
     const bits = final?.lowBits ?? []
     for (let i = 1; i < bits.length; i++) expect(bits[i]).toBe(1 - (bits[i - 1] as number))
   })
+
+  it('每一拍都要玩家自己算出下一拍的 x，机器只校验', () => {
+    const state = p0Lcg.init('prng', ASSIST_GUIDED)
+    const op = p0Lcg.expected(state)
+    expect(op?.kind).toBe('clock')
+    if (op?.kind !== 'clock') return
+    const wrong = p0Lcg.step(state, { kind: 'clock', value: (op.value + 1) >>> 0 })
+    expect(wrong.ok).toBe(false)
+    if (!wrong.ok) {
+      expect(wrong.state.clock).toBe(0)
+      expect(wrong.state.mistakes).toBe(1)
+      // 报错不直接给出答案
+      expect(wrong.misstep.message).not.toContain(`0x${op.value.toString(16).padStart(8, '0')}`)
+    }
+  })
 })
 
 describe('P1 · 移位异或网络', () => {
-  it('12 级 + 逆运算，正向等于 xorshift32×4，逆向回到起点', () => {
+  it('12 级正向 + 4 轮倒推，全部由玩家逐级写入，正向等于 xorshift32×4，逆向回到起点', () => {
     for (const seed of SEEDS) {
       const state = p1Xorshift.init(seed, ASSIST_GUIDED)
       const run = runToEnd(p1Xorshift, state)
       expect(run.ok).toBe(true)
-      expect(run.ops).toHaveLength(13)
+      expect(run.ops).toHaveLength(16)
       const final = run.states.at(-1)
-      expect(final?.x).toBe(p1ExpectedValue(state))
+      // 12 级走完时等于 xorshift32×4
+      expect(run.states[12]?.x).toBe(p1ExpectedValue(state))
       expect(final?.inverted).toBe(state.x0)
+      expect(final?.x).toBe(state.x0)
+      expect(final?.invertStep).toBe(4)
+      // 每一步都是玩家填进去的值，不是机器代按
+      for (const op of run.ops) expect(typeof op.value).toBe('number')
     }
   })
 
   it('不能跳过正向直接做逆运算', () => {
     const state = p1Xorshift.init('prng', ASSIST_GUIDED)
-    const result = p1Xorshift.step(state, { kind: 'invert' })
+    const result = p1Xorshift.step(state, { kind: 'invertStage', value: 0 })
     expect(result.ok).toBe(false)
+  })
+
+  it('级值填错被拒绝，状态停在原地', () => {
+    const state = p1Xorshift.init('prng', ASSIST_GUIDED)
+    const op = p1Xorshift.expected(state)
+    expect(op?.kind).toBe('applyStage')
+    if (op?.kind !== 'applyStage') return
+    const wrong = p1Xorshift.step(state, { kind: 'applyStage', value: (op.value + 1) >>> 0 })
+    expect(wrong.ok).toBe(false)
+    if (!wrong.ok) {
+      expect(wrong.state.stage).toBe(0)
+      expect(wrong.state.cycles).toBe(0)
+      expect(wrong.state.x).toBe(state.x)
+    }
+  })
+
+  it('倒推填错被拒绝', () => {
+    const start = p1Xorshift.init('prng', ASSIST_GUIDED)
+    let state = start
+    for (let i = 0; i < 12; i++) {
+      const op = p1Xorshift.expected(state)
+      if (op?.kind !== 'applyStage') throw new Error('expected applyStage')
+      const step = p1Xorshift.step(state, op)
+      if (!step.ok) throw new Error(step.misstep.message)
+      state = step.state
+    }
+    const wrong = p1Xorshift.step(state, { kind: 'invertStage', value: state.x })
+    expect(wrong.ok).toBe(false)
+    if (!wrong.ok) expect(wrong.state.invertStep).toBe(0)
   })
 })
 

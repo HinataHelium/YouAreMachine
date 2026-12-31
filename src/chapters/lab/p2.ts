@@ -8,7 +8,7 @@
 import type { AssistConfig, Machine, Op, StepResult, ViewModel } from '../../core/machine'
 import { Rng } from '../../core/prng'
 import { hex32, lcgNext, pcgOutput, pcgShift, rotl32 } from '../../domains/prng'
-import { illegal, type LabState, type LabView, ok, referenceOf } from './common'
+import { fail, illegal, type LabState, type LabView, ok, referenceOf } from './common'
 
 export const P2_CYCLES = 8
 
@@ -23,9 +23,9 @@ export interface P2State extends LabState {
 }
 
 export type P2Op =
-  | { readonly kind: 'advance' }
-  | { readonly kind: 'shift' }
-  | { readonly kind: 'rotate' }
+  | { readonly kind: 'advance'; readonly value: number }
+  | { readonly kind: 'shift'; readonly value: number }
+  | { readonly kind: 'rotate'; readonly value: number }
 
 const PHASES = [
   { title: '时钟 01–04', detail: '状态推进 → 右移异或 → 循环左移 27' },
@@ -60,7 +60,10 @@ export const p2Pcg: Machine<P2State, P2Op, void> = {
 
   expected(state: P2State): P2Op | null {
     if (state.finished) return null
-    return { kind: state.stage }
+    if (state.stage === 'advance') return { kind: 'advance', value: lcgNext(state.state) }
+    if (state.stage === 'shift') return { kind: 'shift', value: pcgShift(state.state) }
+    const shifted = state.shiftedLane[state.shiftedLane.length - 1] as number
+    return { kind: 'rotate', value: rotl32(shifted, 27) }
   },
 
   step(state: P2State, op: P2Op): StepResult<P2State, void> {
@@ -75,9 +78,19 @@ export const p2Pcg: Machine<P2State, P2Op, void> = {
             : '最后做循环左移 27',
       )
     }
+    if (!Number.isInteger(op.value) || op.value < 0 || op.value > 0xffffffff) {
+      return illegal(state, '要填 0x00000000–0xffffffff 的 32 位值')
+    }
 
     if (op.kind === 'advance') {
       const next = lcgNext(state.state)
+      if (op.value !== next) {
+        return fail(
+          state,
+          `state ← (1664525 · 0x${hex32(state.state)} + 1013904223) mod 2³² 的结果不是 0x${hex32(op.value)}。`,
+          state.cycle * 3,
+        )
+      }
       return ok({
         ...state,
         state: next,
@@ -87,15 +100,30 @@ export const p2Pcg: Machine<P2State, P2Op, void> = {
     }
 
     if (op.kind === 'shift') {
+      const shifted = pcgShift(state.state)
+      if (op.value !== shifted) {
+        return fail(
+          state,
+          `x ← x ⊕ (x >>> 18)：把 0x${hex32(state.state)} 右移 18 位是 0x${hex32(state.state >>> 18)}，异或后不是 0x${hex32(op.value)}。`,
+          state.cycle * 3 + 1,
+        )
+      }
       return ok({
         ...state,
-        shiftedLane: [...state.shiftedLane, pcgShift(state.state)],
+        shiftedLane: [...state.shiftedLane, shifted],
         stage: 'rotate',
       })
     }
 
     const shifted = state.shiftedLane[state.shiftedLane.length - 1] as number
     const output = rotl32(shifted, 27)
+    if (op.value !== output) {
+      return fail(
+        state,
+        `x ← rotl(x, 27)：把 0x${hex32(shifted)} 循环左移 27 位（也就是右移 5 位再接回低位）不是 0x${hex32(op.value)}。`,
+        state.cycle * 3 + 2,
+      )
+    }
     const cycle = state.cycle + 1
     return ok({
       ...state,
@@ -133,7 +161,7 @@ export const p2Pcg: Machine<P2State, P2Op, void> = {
                 ? '输出置换 1/2'
                 : '输出置换 2/2',
         },
-        { label: '耦合方式', value: '状态走 LCG，输出走置换' },
+        { label: '本步输入', value: '这一级之后的 32 位值（自己算，8 位十六进制）' },
       ],
       ledger: [
         { label: '已完成时钟', value: `${state.cycle} / ${P2_CYCLES}`, tone: 'hand' },

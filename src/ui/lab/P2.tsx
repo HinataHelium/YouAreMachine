@@ -3,7 +3,7 @@ import { P2_CYCLES, type P2State, p2Pcg } from '../../chapters/lab/p2'
 import { hex32, pcgShift } from '../../domains/prng'
 import { LabShell } from './LabShell'
 import { useLabLevel } from './useLab'
-import { BitLane, RegisterFile } from './widgets'
+import { BitLane, Hex32Input, RegisterFile } from './widgets'
 
 export const P2_META: LabMeta = {
   id: 'p2',
@@ -39,7 +39,7 @@ export function P2Level({ onExit }: { onExit: () => void }) {
           <span className="task-index">
             时钟 {state.cycle} / {P2_CYCLES}
           </span>
-          <h3>执行下一级：{STAGES.find((s) => s.key === state.stage)?.code}</h3>
+          <h3>算出下一级：{STAGES.find((s) => s.key === state.stage)?.code}</h3>
         </div>
 
         <div className="lab-stage-row">
@@ -58,16 +58,14 @@ export function P2Level({ onExit }: { onExit: () => void }) {
         <div className="lab-subhead">32 条位线（亮起的是本级翻转的位）</div>
         <BitLane value={state.stage === 'advance' ? state.state : shifted} previous={previous} />
 
-        <div className="op-row">
-          <button
-            type="button"
-            className="btn btn-primary"
-            disabled={state.finished}
-            onClick={() => level.run({ kind: state.stage })}
-          >
-            执行 {state.stage}
-          </button>
-        </div>
+        {state.finished ? null : (
+          <Hex32Input
+            key={`${state.cycle}-${state.stage}`}
+            label={`${STAGES.find((stage) => stage.key === state.stage)?.code} 之后的值`}
+            onSubmit={(value) => level.run({ kind: state.stage, value })}
+            autoFocus
+          />
+        )}
 
         <div className="lab-subhead">低位对照（低 8 位十六进制）</div>
         <div className="lab-cache-grid">

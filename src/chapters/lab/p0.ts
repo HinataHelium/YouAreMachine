@@ -9,7 +9,7 @@
 import type { AssistConfig, Machine, Op, StepResult, ViewModel } from '../../core/machine'
 import { Rng } from '../../core/prng'
 import { hex32, LCG_A, LCG_C, lcgNext, lcgSequence, lcgSolve8 } from '../../domains/prng'
-import { illegal, type LabState, type LabView, ok, referenceOf } from './common'
+import { fail, illegal, type LabState, type LabView, ok, referenceOf } from './common'
 
 export const P0_CLOCKS = 16
 
@@ -23,7 +23,7 @@ export interface P0State extends LabState {
   readonly toyParams: readonly { readonly a: number; readonly c: number }[]
 }
 
-export type P0Op = { readonly kind: 'clock' } | { readonly kind: 'solve8' }
+export type P0Op = { readonly kind: 'clock'; readonly value: number } | { readonly kind: 'solve8' }
 
 const PHASES = [
   { title: '时钟 01–08', detail: 'a·x+c 取低 32 位，看进位被截掉' },
@@ -71,7 +71,7 @@ export const p0Lcg: Machine<P0State, P0Op, void> = {
   },
 
   expected(state: P0State): P0Op | null {
-    if (state.clock < P0_CLOCKS) return { kind: 'clock' }
+    if (state.clock < P0_CLOCKS) return { kind: 'clock', value: lcgNext(state.x) }
     if (state.toyParams.length === 0) return { kind: 'solve8' }
     return null
   },
@@ -82,6 +82,16 @@ export const p0Lcg: Machine<P0State, P0Op, void> = {
     if (op.kind === 'clock') {
       if (state.clock >= P0_CLOCKS) return illegal(state, '16 个时钟已经拨完')
       const next = lcgNext(state.x)
+      if (!Number.isInteger(op.value) || op.value < 0 || op.value > 0xffffffff) {
+        return illegal(state, '要填 0x00000000–0xffffffff 的 32 位状态')
+      }
+      if (op.value !== next) {
+        return fail(
+          state,
+          `这一拍是 (${LCG_A} × 0x${hex32(state.x)} + ${LCG_C}) 取低 32 位，填进来的 0x${hex32(op.value)} 不对，再乘一遍。`,
+          state.clock,
+        )
+      }
       const history = [...state.history, next]
       const lowBits = [...state.lowBits, next & 1]
       const clock = state.clock + 1
@@ -110,17 +120,24 @@ export const p0Lcg: Machine<P0State, P0Op, void> = {
   },
 
   view(state: P0State): ViewModel {
-    const product = LCG_A * state.x
-    const sum = product + LCG_C
-    const carry = Math.floor(sum / 0x100000000)
     const view: LabView = {
       phase: state.phase,
       phases: PHASES.map((phase) => ({ ...phase })),
       rule: [
-        { label: '当前指令', value: state.clock < P0_CLOCKS ? '拨一个时钟沿' : '暴力枚举 (a, c)' },
+        {
+          label: '当前指令',
+          value:
+            state.clock < P0_CLOCKS ? `第 ${state.clock + 1} / ${P0_CLOCKS} 拍` : '暴力枚举 (a, c)',
+        },
         { label: '递推式', value: 'x ← (1664525 · x + 1013904223) mod 2³²' },
-        { label: '当前乘积', value: `${product} (进位 ${carry})` },
-        { label: '截断', value: `0x${hex32(state.x)} → 0x${hex32(lcgNext(state.x))}` },
+        { label: '当前 x', value: `0x${hex32(state.x)}` },
+        {
+          label: '本步输入',
+          value:
+            state.clock < P0_CLOCKS
+              ? '下一拍的 x（8 位十六进制，自己算）'
+              : '256 × 256 组 (a, c) 全试',
+        },
       ],
       ledger: [
         { label: '时钟', value: `${state.clock} / ${P0_CLOCKS}`, tone: 'hand' },

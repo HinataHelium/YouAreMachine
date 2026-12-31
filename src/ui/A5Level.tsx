@@ -260,7 +260,6 @@ export function A5Level({ onExit }: { onExit: () => void }) {
                     填入
                   </button>
                 </div>
-                <p className="hint">引导模式：下表里发光的那一格就是答案，直接点它也行。</p>
               </>
             )
           ) : null}
@@ -309,7 +308,6 @@ export function A5Level({ onExit }: { onExit: () => void }) {
                             </span>
                           ))}
                         </span>
-                        <span className="mix-result">= {toHex([out.result])}</span>
                       </div>
                     ))}
                   </div>
@@ -381,7 +379,6 @@ export function A5Level({ onExit }: { onExit: () => void }) {
 
       {phase === 'sub' ? (
         <SboxTable
-          input={selected === null ? null : (state.phaseInput[selected] as number)}
           onPick={(picked) => {
             if (selected === null) return
             dispatch({ kind: 'sub', cell: selected, value: picked })

@@ -1,5 +1,6 @@
 import type { ReactNode } from 'react'
 import { useCallback, useEffect, useRef, useState } from 'react'
+import { useLevelNav } from './nav'
 
 /** 短暂高亮一组格子，用于"刚变过"的动画提示 */
 export function usePulses(): readonly [readonly number[], (cells: readonly number[]) => void] {
@@ -117,6 +118,7 @@ export function Recap({
   onReplay: () => void
   onNew: () => void
 }) {
+  const nav = useLevelNav()
   return (
     <div className="recap">
       <h3>通关</h3>
@@ -132,9 +134,19 @@ export function Recap({
         <button type="button" className="btn" onClick={onReplay}>
           再走一遍
         </button>
-        <button type="button" className="btn btn-primary" onClick={onNew}>
+        <button type="button" className="btn" onClick={onNew}>
           换一题
         </button>
+        {nav ? (
+          <button type="button" className="btn" onClick={nav.home}>
+            回主页
+          </button>
+        ) : null}
+        {nav?.next ? (
+          <button type="button" className="btn btn-primary" onClick={nav.next}>
+            下一关 · {nav.nextLabel}
+          </button>
+        ) : null}
       </div>
     </div>
   )

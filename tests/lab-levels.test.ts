@@ -4,7 +4,7 @@ import { c3Feedforward } from '../src/chapters/lab/c3'
 import { c4Audit, c4ExpectedHeat } from '../src/chapters/lab/c4'
 import { p2ExpectedPcgLane, p2Pcg } from '../src/chapters/lab/p2'
 import { p3ExpectedRecovered, p3ExpectedTempered, p3Mt } from '../src/chapters/lab/p3'
-import { p4Csprng, p4ExpectedFirstStream } from '../src/chapters/lab/p4'
+import { p4Csprng, p4ExpectedFirstStream, p4Word } from '../src/chapters/lab/p4'
 import { ASSIST_GUIDED, runToEnd } from '../src/core/machine'
 import { chachaRounds, inverseChachaRounds, sboxCacheLine } from '../src/domains/chacha'
 import { lcgNext, pcgOutput, temper } from '../src/domains/prng'
@@ -126,7 +126,22 @@ describe('P2 · PCG 输出置换单元', () => {
 
   it('不能跳级执行', () => {
     const state = p2Pcg.init('prng', ASSIST_GUIDED)
-    expect(p2Pcg.step(state, { kind: 'rotate' }).ok).toBe(false)
+    expect(p2Pcg.step(state, { kind: 'rotate', value: 0 }).ok).toBe(false)
+  })
+
+  it('每一级都要填自己算出的值，填错被拒绝', () => {
+    const state = p2Pcg.init('prng', ASSIST_GUIDED)
+    const op = p2Pcg.expected(state)
+    expect(op?.kind).toBe('advance')
+    if (op?.kind !== 'advance') return
+    const wrong = p2Pcg.step(state, { kind: 'advance', value: (op.value + 1) >>> 0 })
+    expect(wrong.ok).toBe(false)
+    if (!wrong.ok) {
+      expect(wrong.state.cycle).toBe(0)
+      expect(wrong.state.stage).toBe('advance')
+      expect(wrong.state.state).toBe(state.state)
+      expect(wrong.misstep.message).not.toContain(op.value.toString(16).padStart(8, '0'))
+    }
   })
 })
 
@@ -163,26 +178,59 @@ describe('P3 · tempering + 状态恢复', () => {
 })
 
 describe('P4 · CSPRNG DRBG 调度器', () => {
-  it('nonce 重用 → fork → ratchet，全部输出与参考实现一致', () => {
+  it('nonce 重用 → 手算 C1⊕C2 四字 → fork → ratchet，全部输出与参考实现一致', () => {
     for (const seed of SEEDS) {
       const state = p4Csprng.init(seed, ASSIST_GUIDED)
       const run = runToEnd(p4Csprng, state)
       expect(run.ok).toBe(true)
-      expect(run.ops).toHaveLength(6)
+      expect(run.ops).toHaveLength(10)
       const final = run.states.at(-1)
       expect(final?.outputs[0]?.keystream).toEqual(p4ExpectedFirstStream(state))
       expect(final?.outputs[1]?.keystream).toEqual(p4ExpectedFirstStream(state))
       expect(final?.leakXor).toEqual(
         state.messages[0].map((byte, index) => byte ^ (state.messages[1][index] as number)),
       )
+      // 玩家手填的四个字就是 C1⊕C2 的前 16 字节（大端）
+      expect(final?.xorWords).toEqual(
+        [0, 1, 2, 3].map((index) => p4Word(final?.leakXor ?? [], index)),
+      )
       expect(final?.forkOutputs?.[0]).toEqual(final?.forkOutputs?.[1])
       expect(final?.ratchetKey).not.toEqual(state.key)
       expect(final?.ratchetOutput).toHaveLength(64)
+      // 六次 ChaCha 块计算都记在机器代做上
+      expect(final?.delegated).toBe(6)
     }
   })
 
   it('跳过顺序被拒绝', () => {
     const state = p4Csprng.init('prng', ASSIST_GUIDED)
+    expect(p4Csprng.step(state, { kind: 'fork' }).ok).toBe(false)
+  })
+
+  it('C1⊕C2 算错被拒绝，且不会泄露正确值', () => {
+    let state = p4Csprng.init('prng', ASSIST_GUIDED)
+    const first = p4Csprng.expected(state)
+    expect(first?.kind).toBe('generate')
+    if (first?.kind !== 'generate') return
+    const one = p4Csprng.step(state, first)
+    if (!one.ok) throw new Error(one.misstep.message)
+    state = one.state
+    const second = p4Csprng.expected(state)
+    if (second?.kind !== 'generate') throw new Error('expected second generate')
+    const two = p4Csprng.step(state, second)
+    if (!two.ok) throw new Error(two.misstep.message)
+    state = two.state
+
+    const op = p4Csprng.expected(state)
+    expect(op?.kind).toBe('xorLeak')
+    if (op?.kind !== 'xorLeak') return
+    const wrong = p4Csprng.step(state, { kind: 'xorLeak', value: (op.value + 1) >>> 0 })
+    expect(wrong.ok).toBe(false)
+    if (!wrong.ok) {
+      expect(wrong.state.xorWords).toEqual([])
+      expect(wrong.misstep.message).not.toContain(op.value.toString(16).padStart(8, '0'))
+    }
+    // 在四个字算完之前不能直接 fork
     expect(p4Csprng.step(state, { kind: 'fork' }).ok).toBe(false)
   })
 })

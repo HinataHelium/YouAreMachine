@@ -1,6 +1,6 @@
 import { renderToString } from 'react-dom/server'
 import { describe, expect, it } from 'vitest'
-import App from '../src/App'
+import App, { nextScreenOf } from '../src/App'
 import type { SignalState } from '../src/chapters/signal/common'
 import { s0Continuous } from '../src/chapters/signal/s0-continuous'
 import { s2Quantize } from '../src/chapters/signal/s2-quantize'
@@ -32,6 +32,7 @@ import {
   P3Level,
   P4Level,
 } from '../src/ui/LabLevels'
+import { LevelNavContext } from '../src/ui/nav'
 import {
   S0Level,
   S1Level,
@@ -43,6 +44,7 @@ import {
   S7Level,
   S8Level,
 } from '../src/ui/SignalLevels'
+import { Recap } from '../src/ui/shared'
 
 /**
  * 渲染冒烟测试。
@@ -382,6 +384,53 @@ describe('界面渲染', () => {
     expect(html).toContain('rgb(34, 34, 34)')
     // 接线图也在
     expect(html).toContain('flow-box')
+  })
+
+  it('P 章：不再有「一按就替玩家算完」的按钮，要自己填 32 位结果', () => {
+    const p0 = plain(renderToString(<P0Level onExit={() => {}} />))
+    expect(p0).toContain('下一拍的 x（自己乘、自己截断）')
+    expect(p0).not.toContain('拨一个时钟')
+
+    const p1 = plain(renderToString(<P1Level onExit={() => {}} />))
+    expect(p1).toContain('这一级之后的 32 位值')
+    expect(p1).not.toContain('逆运算 × 4')
+
+    const p2 = plain(renderToString(<P2Level onExit={() => {}} />))
+    expect(p2).toContain('之后的值')
+    expect(p2).not.toContain('执行 advance')
+
+    const p4 = plain(renderToString(<P4Level onExit={() => {}} />))
+    expect(p4).toContain('授权机器 generate')
+    expect(p4).not.toContain('>执行下一条')
+  })
+
+  it('A0 / A5：不替玩家把答案标出来', () => {
+    const a0 = plain(renderToString(<A0Level onExit={() => {}} />))
+    expect(a0).toContain('默认是关的')
+
+    const a5 = plain(renderToString(<A5Level onExit={() => {}} />))
+    expect(a5).not.toContain('引导模式')
+    expect(a5).not.toContain('sbox-hit')
+  })
+
+  it('通关复盘带「回主页」和「下一关」，下一关由 App 的关卡顺序算出来', () => {
+    const html = plain(
+      renderToString(
+        <LevelNavContext.Provider
+          value={{ home: () => {}, next: () => {}, nextLabel: 'A1 GF(2⁸) 实验室' }}
+        >
+          <Recap rows={[{ label: '错误次数', value: '0' }]} onReplay={() => {}} onNew={() => {}} />
+        </LevelNavContext.Provider>,
+      ),
+    )
+    expect(html).toContain('回主页')
+    expect(html).toContain('下一关 · A1 GF(2⁸) 实验室')
+
+    const bare = plain(renderToString(<Recap rows={[]} onReplay={() => {}} onNew={() => {}} />))
+    expect(bare).not.toContain('回主页')
+
+    expect(nextScreenOf('a0')).toEqual({ screen: 'a1', label: 'A1 GF(2⁸) 实验室' })
+    expect(nextScreenOf('s8')).toBeNull()
   })
 })
 

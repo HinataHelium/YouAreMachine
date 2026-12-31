@@ -135,7 +135,6 @@ export function A3Level({ onExit }: { onExit: () => void }) {
 
       {!solved ? (
         <SboxTable
-          input={null}
           onPick={(_value, cell) => run({ kind: 'address', row: cell >> 4, col: cell & 0x0f })}
           disabled={state.selected !== null}
         />

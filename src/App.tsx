@@ -1,4 +1,5 @@
 import { useState } from 'react'
+import { LEVELS } from './chapters/registry'
 import { A0Level } from './ui/A0Level'
 import { A1Level } from './ui/A1Level'
 import { A2Level } from './ui/A2Level'
@@ -22,6 +23,7 @@ import {
   P3Level,
   P4Level,
 } from './ui/LabLevels'
+import { type LevelNav, LevelNavContext } from './ui/nav'
 import {
   S0Level,
   S1Level,
@@ -98,6 +100,14 @@ const LEVEL_SCREENS = [
   's8',
 ] as const
 
+export function nextScreenOf(screen: Screen): { screen: Screen; label: string } | null {
+  const index = (LEVEL_SCREENS as readonly Screen[]).indexOf(screen)
+  if (index < 0 || index + 1 >= LEVEL_SCREENS.length) return null
+  const next = LEVEL_SCREENS[index + 1] as Screen
+  const entry = LEVELS.find((level) => level.id === next)
+  return { screen: next, label: entry ? `${entry.code} ${entry.title}` : next.toUpperCase() }
+}
+
 export default function App() {
   const [screen, setScreen] = useState<Screen>('home')
 
@@ -106,38 +116,47 @@ export default function App() {
     if (matched) setScreen(matched)
   }
 
+  const next = screen === 'home' ? null : nextScreenOf(screen)
+  const nav: LevelNav = {
+    home: () => setScreen('home'),
+    next: next ? () => setScreen(next.screen) : null,
+    nextLabel: next?.label ?? null,
+  }
+
   return (
-    <main className="shell">
-      {screen === 'home' ? <Home onOpen={open} /> : null}
-      {screen === 'a0' ? <A0Level onExit={() => setScreen('home')} /> : null}
-      {screen === 'a1' ? <A1Level onExit={() => setScreen('home')} /> : null}
-      {screen === 'a2' ? <A2Level onExit={() => setScreen('home')} /> : null}
-      {screen === 'a3' ? <A3Level onExit={() => setScreen('home')} /> : null}
-      {screen === 'a4' ? <A4Level onExit={() => setScreen('home')} /> : null}
-      {screen === 'a5' ? <A5Level onExit={() => setScreen('home')} /> : null}
-      {screen === 'a6' ? <A6Level onExit={() => setScreen('home')} /> : null}
-      {screen === 'a7' ? <A7Level onExit={() => setScreen('home')} /> : null}
-      {screen === 'a8' ? <A8Level onExit={() => setScreen('home')} /> : null}
-      {screen === 'a9' ? <A9Level onExit={() => setScreen('home')} /> : null}
-      {screen === 'c0' ? <C0Level onExit={() => setScreen('home')} /> : null}
-      {screen === 'c1' ? <C1Level onExit={() => setScreen('home')} /> : null}
-      {screen === 'c2' ? <C2Level onExit={() => setScreen('home')} /> : null}
-      {screen === 'c3' ? <C3Level onExit={() => setScreen('home')} /> : null}
-      {screen === 'c4' ? <C4Level onExit={() => setScreen('home')} /> : null}
-      {screen === 'p0' ? <P0Level onExit={() => setScreen('home')} /> : null}
-      {screen === 'p1' ? <P1Level onExit={() => setScreen('home')} /> : null}
-      {screen === 'p2' ? <P2Level onExit={() => setScreen('home')} /> : null}
-      {screen === 'p3' ? <P3Level onExit={() => setScreen('home')} /> : null}
-      {screen === 'p4' ? <P4Level onExit={() => setScreen('home')} /> : null}
-      {screen === 's0' ? <S0Level onExit={() => setScreen('home')} /> : null}
-      {screen === 's1' ? <S1Level onExit={() => setScreen('home')} /> : null}
-      {screen === 's2' ? <S2Level onExit={() => setScreen('home')} /> : null}
-      {screen === 's3' ? <S3Level onExit={() => setScreen('home')} /> : null}
-      {screen === 's4' ? <S4Level onExit={() => setScreen('home')} /> : null}
-      {screen === 's5' ? <S5Level onExit={() => setScreen('home')} /> : null}
-      {screen === 's6' ? <S6Level onExit={() => setScreen('home')} /> : null}
-      {screen === 's7' ? <S7Level onExit={() => setScreen('home')} /> : null}
-      {screen === 's8' ? <S8Level onExit={() => setScreen('home')} /> : null}
-    </main>
+    <LevelNavContext.Provider value={nav}>
+      <main className="shell">
+        {screen === 'home' ? <Home onOpen={open} /> : null}
+        {screen === 'a0' ? <A0Level onExit={() => setScreen('home')} /> : null}
+        {screen === 'a1' ? <A1Level onExit={() => setScreen('home')} /> : null}
+        {screen === 'a2' ? <A2Level onExit={() => setScreen('home')} /> : null}
+        {screen === 'a3' ? <A3Level onExit={() => setScreen('home')} /> : null}
+        {screen === 'a4' ? <A4Level onExit={() => setScreen('home')} /> : null}
+        {screen === 'a5' ? <A5Level onExit={() => setScreen('home')} /> : null}
+        {screen === 'a6' ? <A6Level onExit={() => setScreen('home')} /> : null}
+        {screen === 'a7' ? <A7Level onExit={() => setScreen('home')} /> : null}
+        {screen === 'a8' ? <A8Level onExit={() => setScreen('home')} /> : null}
+        {screen === 'a9' ? <A9Level onExit={() => setScreen('home')} /> : null}
+        {screen === 'c0' ? <C0Level onExit={() => setScreen('home')} /> : null}
+        {screen === 'c1' ? <C1Level onExit={() => setScreen('home')} /> : null}
+        {screen === 'c2' ? <C2Level onExit={() => setScreen('home')} /> : null}
+        {screen === 'c3' ? <C3Level onExit={() => setScreen('home')} /> : null}
+        {screen === 'c4' ? <C4Level onExit={() => setScreen('home')} /> : null}
+        {screen === 'p0' ? <P0Level onExit={() => setScreen('home')} /> : null}
+        {screen === 'p1' ? <P1Level onExit={() => setScreen('home')} /> : null}
+        {screen === 'p2' ? <P2Level onExit={() => setScreen('home')} /> : null}
+        {screen === 'p3' ? <P3Level onExit={() => setScreen('home')} /> : null}
+        {screen === 'p4' ? <P4Level onExit={() => setScreen('home')} /> : null}
+        {screen === 's0' ? <S0Level onExit={() => setScreen('home')} /> : null}
+        {screen === 's1' ? <S1Level onExit={() => setScreen('home')} /> : null}
+        {screen === 's2' ? <S2Level onExit={() => setScreen('home')} /> : null}
+        {screen === 's3' ? <S3Level onExit={() => setScreen('home')} /> : null}
+        {screen === 's4' ? <S4Level onExit={() => setScreen('home')} /> : null}
+        {screen === 's5' ? <S5Level onExit={() => setScreen('home')} /> : null}
+        {screen === 's6' ? <S6Level onExit={() => setScreen('home')} /> : null}
+        {screen === 's7' ? <S7Level onExit={() => setScreen('home')} /> : null}
+        {screen === 's8' ? <S8Level onExit={() => setScreen('home')} /> : null}
+      </main>
+    </LevelNavContext.Provider>
   )
 }

@@ -3,7 +3,7 @@ import { P1_CYCLES, type P1State, p1Xorshift } from '../../chapters/lab/p1'
 import { hex32 } from '../../domains/prng'
 import { LabShell } from './LabShell'
 import { useLabLevel } from './useLab'
-import { BitLane, RegisterFile } from './widgets'
+import { BitLane, Hex32Input, RegisterFile } from './widgets'
 
 export const P1_META: LabMeta = {
   id: 'p1',
@@ -33,7 +33,11 @@ export function P1Level({ onExit }: { onExit: () => void }) {
           <span className="task-index">
             级 {total} / 12 · 时钟 {state.cycles} / {P1_CYCLES}
           </span>
-          <h3>{state.cycles < P1_CYCLES ? '执行下一级移位异或' : '执行逆运算回溯'}</h3>
+          <h3>
+            {state.cycles < P1_CYCLES
+              ? `算出下一级：${STAGES[state.stage] ?? ''}`
+              : `手算倒推第 ${state.invertStep + 1} / ${P1_CYCLES} 轮（撤销一整轮 xorshift32）`}
+          </h3>
         </div>
 
         <div className="lab-stage-row">
@@ -53,27 +57,20 @@ export function P1Level({ onExit }: { onExit: () => void }) {
         <BitLane value={state.x} previous={previous} />
 
         {state.cycles < P1_CYCLES ? (
-          <div className="op-row">
-            <button
-              type="button"
-              className="btn btn-primary"
-              onClick={() => level.run({ kind: 'applyStage' })}
-            >
-              执行 {STAGES[state.stage]}
-            </button>
-          </div>
-        ) : (
-          <div className="op-row">
-            <button
-              type="button"
-              className="btn btn-primary"
-              disabled={state.finished}
-              onClick={() => level.run({ kind: 'invert' })}
-            >
-              逆运算 × 4，回溯到起点
-            </button>
-          </div>
-        )}
+          <Hex32Input
+            key={`stage-${total}`}
+            label="这一级之后的 32 位值"
+            onSubmit={(value) => level.run({ kind: 'applyStage', value })}
+            autoFocus
+          />
+        ) : state.invertStep < P1_CYCLES ? (
+          <Hex32Input
+            key={`invert-${state.invertStep}`}
+            label="倒推一轮后的 32 位值"
+            onSubmit={(value) => level.run({ kind: 'invertStage', value })}
+            autoFocus
+          />
+        ) : null}
 
         <p className="lab-mono">
           起点 0x{hex32(state.x0)}　·　终值 0x{hex32(state.x)}

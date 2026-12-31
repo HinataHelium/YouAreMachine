@@ -2,13 +2,17 @@
  * P4 · CSPRNG / DRBG 调度器
  *
  * 玩家按顺序驱动一次 ChaCha20 DRBG：nonce 重用 → fork → ratchet。
- * 两条密文的异或、fork 后的相同输出、ratchet 后的新密钥，全部由机器真实算出并摊在账本上。
+ * ChaCha20 块由机器代做并记账（delegated），玩家亲手把两条密文 C1、C2 的前 16 字节
+ * 逐字异或出来，验证 C1 ⊕ C2 = P1 ⊕ P2。
  */
 
 import type { AssistConfig, Machine, Op, StepResult, ViewModel } from '../../core/machine'
 import { Rng } from '../../core/prng'
 import { chachaBlock, hex32, keystreamBytes } from '../../domains/chacha'
-import { illegal, type LabState, type LabView, ok, referenceOf } from './common'
+import { fail, illegal, type LabState, type LabView, ok, referenceOf } from './common'
+
+/** 玩家要手算的 C1⊕C2 字数（每字 4 字节，共 16 字节） */
+export const P4_XOR_WORDS = 4
 
 export interface P4OutputRow {
   readonly label: string
@@ -25,6 +29,8 @@ export interface P4State extends LabState {
   readonly messages: readonly (readonly number[])[]
   readonly outputs: readonly P4OutputRow[]
   readonly leakXor: readonly number[] | null
+  /** 玩家手填的 C1⊕C2 前 4 个字（大端） */
+  readonly xorWords: readonly number[]
   readonly forked: boolean
   readonly forkOutputs: readonly (readonly number[])[] | null
   readonly ratchetKey: readonly number[] | null
@@ -33,10 +39,28 @@ export interface P4State extends LabState {
 
 export type P4Op =
   | { readonly kind: 'generate'; readonly message: number }
+  | { readonly kind: 'xorLeak'; readonly value: number }
   | { readonly kind: 'fork' }
   | { readonly kind: 'generateFork' }
   | { readonly kind: 'ratchet' }
   | { readonly kind: 'generateAfterRatchet' }
+
+/** 把字节序列从 offset 开始按大端拼成一个 32 位字 */
+export function p4Word(bytes: readonly number[], index: number): number {
+  const at = index * 4
+  return (
+    (((bytes[at] ?? 0) << 24) |
+      ((bytes[at + 1] ?? 0) << 16) |
+      ((bytes[at + 2] ?? 0) << 8) |
+      (bytes[at + 3] ?? 0)) >>>
+    0
+  )
+}
+
+/** 第 index 个字的正确值：C1⊕C2 的第 index 个 32 位字（大端） */
+export function p4ExpectedXorWord(state: P4State, index: number): number {
+  return p4Word(state.leakXor ?? [], index)
+}
 
 const PHASES = [
   { title: 'nonce 重用', detail: '同一 key / nonce 加密两条消息，异或两条密文' },
@@ -68,6 +92,7 @@ export const p4Csprng: Machine<P4State, P4Op, void> = {
       messages: [Array.from(rng.bytes(64)), Array.from(rng.bytes(64))],
       outputs: [],
       leakXor: null,
+      xorWords: [],
       forked: false,
       forkOutputs: null,
       ratchetKey: null,
@@ -87,6 +112,9 @@ export const p4Csprng: Machine<P4State, P4Op, void> = {
   expected(state: P4State): P4Op | null {
     if (state.finished) return null
     if (state.outputs.length < 2) return { kind: 'generate', message: state.outputs.length }
+    if (state.xorWords.length < P4_XOR_WORDS) {
+      return { kind: 'xorLeak', value: p4ExpectedXorWord(state, state.xorWords.length) }
+    }
     if (!state.forked) return { kind: 'fork' }
     if (state.forkOutputs === null) return { kind: 'generateFork' }
     if (state.ratchetKey === null) return { kind: 'ratchet' }
@@ -114,12 +142,41 @@ export const p4Csprng: Machine<P4State, P4Op, void> = {
       ]
       const leakXor =
         outputs.length === 2 ? xorBytes(outputs[0]?.cipher ?? [], outputs[1]?.cipher ?? []) : null
-      return ok({ ...state, outputs, leakXor })
+      return ok({ ...state, outputs, leakXor, delegated: state.delegated + 1 })
+    }
+
+    if (op.kind === 'xorLeak') {
+      if (state.outputs.length < 2) return illegal(state, '先生成 msg0、msg1 两条密文')
+      if (state.xorWords.length >= P4_XOR_WORDS) return illegal(state, 'C1⊕C2 的 4 个字都算完了')
+      if (!Number.isInteger(op.value) || op.value < 0 || op.value > 0xffffffff) {
+        return illegal(state, '要填 0x00000000–0xffffffff 的 32 位字')
+      }
+      const at = state.xorWords.length
+      const expected = p4ExpectedXorWord(state, at)
+      if (op.value !== expected) {
+        const c1 = state.outputs[0]?.cipher ?? []
+        const c2 = state.outputs[1]?.cipher ?? []
+        const bytes = [0, 1, 2, 3]
+          .map((offset) => (c1[at * 4 + offset] ?? 0).toString(16).padStart(2, '0'))
+          .join('')
+        const other = [0, 1, 2, 3]
+          .map((offset) => (c2[at * 4 + offset] ?? 0).toString(16).padStart(2, '0'))
+          .join('')
+        return fail(
+          state,
+          `C1⊕C2 第 ${at + 1} 个字：把 C1 的 ${bytes} 和 C2 的 ${other} 四个字节逐位异或（不是整字相减）。`,
+          state.outputs.length + at,
+        )
+      }
+      return ok({ ...state, xorWords: [...state.xorWords, expected] })
     }
 
     if (op.kind === 'fork') {
       if (state.outputs.length < 2) return illegal(state, '先完成 nonce 重用的两条消息')
       if (state.leakXor === null) return illegal(state, '还没算出两条密文的异或')
+      if (state.xorWords.length < P4_XOR_WORDS) {
+        return illegal(state, '先亲手把 C1⊕C2 的前 4 个字算出来')
+      }
       return ok({ ...state, forked: true, phase: 1 })
     }
 
@@ -144,7 +201,13 @@ export const p4Csprng: Machine<P4State, P4Op, void> = {
           cipher: [],
         },
       ]
-      return ok({ ...state, forkOutputs: [branchA, branchB], outputs, phase: 1 })
+      return ok({
+        ...state,
+        forkOutputs: [branchA, branchB],
+        outputs,
+        phase: 1,
+        delegated: state.delegated + 2,
+      })
     }
 
     if (op.kind === 'ratchet') {
@@ -156,6 +219,7 @@ export const p4Csprng: Machine<P4State, P4Op, void> = {
         ratchetKey,
         counter: state.counter + 1,
         phase: 2,
+        delegated: state.delegated + 1,
       })
     }
 
@@ -171,7 +235,14 @@ export const p4Csprng: Machine<P4State, P4Op, void> = {
         cipher: [],
       },
     ]
-    return ok({ ...state, ratchetOutput, outputs, phase: 2, finished: true })
+    return ok({
+      ...state,
+      ratchetOutput,
+      outputs,
+      phase: 2,
+      finished: true,
+      delegated: state.delegated + 1,
+    })
   },
 
   status(state: P4State) {
@@ -193,25 +264,51 @@ export const p4Csprng: Machine<P4State, P4Op, void> = {
         state.outputs.length < 2
           ? [
               { label: '当前指令', value: `generate(msg${state.outputs.length})` },
-              { label: '密钥流', value: 'chachaBlock(key, counter, nonce) → 64 字节' },
+              { label: '密钥流', value: 'chachaBlock(key, counter, nonce) → 64 字节（机器代做）' },
               { label: '密文', value: 'cipher = plain ⊕ keystream' },
               { label: 'nonce 状态', value: '两条消息复用同一个 nonce' },
             ]
-          : state.forkOutputs === null
+          : state.xorWords.length < P4_XOR_WORDS
             ? [
-                { label: '当前指令', value: state.leakXor === null ? 'fork' : 'generateFork' },
-                { label: '作用', value: '复制当前 DRBG 状态，两分支各生成一次密钥流' },
+                {
+                  label: '当前指令',
+                  value: `手算 C1 ⊕ C2 第 ${state.xorWords.length + 1} / ${P4_XOR_WORDS} 个字`,
+                },
+                {
+                  label: '算法',
+                  value: '取 C1、C2 同一位置的 4 个字节逐位异或，按大端拼成 32 位字',
+                },
+                {
+                  label: '为什么',
+                  value: '两条密文用同一段密钥流，异或后密钥流消掉，只剩 P1 ⊕ P2',
+                },
               ]
-            : state.ratchetKey === null
+            : !state.forked
               ? [
-                  { label: '当前指令', value: 'ratchet' },
-                  { label: '作用', value: '用下一块 ChaCha20 输出的前 32 字节替换 key' },
-                  { label: 'counter', value: `${state.counter} → ${state.counter + 1}` },
+                  { label: '当前指令', value: 'fork' },
+                  { label: '作用', value: '复制当前 DRBG 状态，得到两条完全相同的分支' },
                 ]
-              : [
-                  { label: '当前指令', value: 'generateAfterRatchet' },
-                  { label: '作用', value: '用新 key 生成密钥流，旧密钥不再在状态里' },
-                ],
+              : state.forkOutputs === null
+                ? [
+                    { label: '当前指令', value: 'generateFork' },
+                    { label: '作用', value: '两条分支各自生成一次密钥流，机器代做' },
+                  ]
+                : state.ratchetKey === null
+                  ? [
+                      { label: '当前指令', value: 'ratchet' },
+                      {
+                        label: '作用',
+                        value: '用下一块 ChaCha20 输出的前 32 字节替换 key（机器代做）',
+                      },
+                      { label: 'counter', value: `${state.counter} → ${state.counter + 1}` },
+                    ]
+                  : [
+                      { label: '当前指令', value: 'generateAfterRatchet' },
+                      {
+                        label: '作用',
+                        value: '用新 key 生成密钥流，旧密钥不再在状态里（机器代做）',
+                      },
+                    ],
       ledger: [
         { label: '已生成块', value: `${state.outputs.length}`, tone: 'hand' },
         {
@@ -221,18 +318,16 @@ export const p4Csprng: Machine<P4State, P4Op, void> = {
             : `0x${hex32(state.key[0] as number)}…`,
         },
         {
-          label: 'C1 ⊕ C2',
-          value: state.leakXor
-            ? `${state.leakXor
-                .slice(0, 8)
-                .map((b) => b.toString(16).padStart(2, '0'))
-                .join(' ')} …`
-            : '未计算',
+          label: 'C1 ⊕ C2（手算）',
+          value: state.xorWords.length
+            ? state.xorWords.map((word) => `0x${hex32(word)}`).join(' ')
+            : '待手算',
+          tone: 'hand',
         },
         {
           label: 'C1 ⊕ C2 = P1 ⊕ P2',
           value:
-            plainXor && state.leakXor
+            plainXor && state.leakXor && state.xorWords.length >= P4_XOR_WORDS
               ? String(plainXor.every((b, i) => b === state.leakXor?.[i]))
               : '待验证',
         },
@@ -248,11 +343,15 @@ export const p4Csprng: Machine<P4State, P4Op, void> = {
         },
       ],
       progress: {
-        done: state.outputs.length + (state.ratchetKey ? 1 : 0) + (state.finished ? 1 : 0),
-        total: 8,
+        done:
+          state.outputs.length +
+          state.xorWords.length +
+          (state.forked ? 1 : 0) +
+          (state.ratchetKey ? 1 : 0),
+        total: 6 + P4_XOR_WORDS + 1 + 1,
       },
       completed: state.finished,
-      delegated: 0,
+      delegated: state.delegated,
     }
     return view
   },
