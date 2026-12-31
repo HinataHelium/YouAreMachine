@@ -11,9 +11,9 @@ import {
   encryptCbc,
   encryptCtr,
   encryptEcb,
+  expectedDiffAt,
   expectedValues,
   MANUAL_BLOCKS,
-  QUESTIONS,
   sliceBlock,
   TOTAL_BLOCKS,
   xorBytes,
@@ -28,7 +28,7 @@ function init(): A8State {
   return a8Modes.init(SEED, ASSIST_GUIDED)
 }
 
-describe('A8 · 分组模式', () => {
+describe('A8 · 分组模式执行台', () => {
   it('seed 决定题目，图是 16 个块', () => {
     expect(a8Modes.init(SEED, ASSIST_GUIDED)).toEqual(init())
     expect(init().image).toHaveLength(256)
@@ -100,22 +100,34 @@ describe('A8 · 分组模式', () => {
     expect(sliceBlock(cipher, 0).slice(0, 4)).toEqual(manual)
   })
 
-  it('行程表 16 步：每模式 3 块 + 补齐 + 一问，最后再补一问', () => {
-    expect(A8_SCHEDULE).toHaveLength(3 * (MANUAL_BLOCKS.length + 2) + 1)
-    expect(QUESTIONS).toHaveLength(4)
-    expect(A8_SCHEDULE.at(-1)?.kind).toBe('question')
+  it('行程表 44 步：12 接块/补齐 + 16 逐字节异或 + 16 逐块定位，没有选择题', () => {
+    expect(A8_SCHEDULE).toHaveLength(12 + 16 + 16)
+    expect(A8_SCHEDULE.filter((step) => step.kind === 'xor')).toHaveLength(16)
+    expect(A8_SCHEDULE.filter((step) => step.kind === 'diff')).toHaveLength(16)
   })
 
-  it('自动通关，16 步', () => {
+  it('自动通关，44 步', () => {
     const run = runToEnd(a8Modes, init())
     expect(run.ok).toBe(true)
-    expect(run.ops).toHaveLength(16)
+    expect(run.ops).toHaveLength(44)
+  })
+
+  it('终局账本：C1 ⊕ C2 = P1 ⊕ P2，且只有第 0 块密文变化', () => {
+    const run = runToEnd(a8Modes, init())
+    const final = run.states.at(-1)
+    if (!final) throw new Error('没有终态')
+    expect(final.xorResult).toEqual(xorBytes(final.c1, final.c2).slice(0, 16))
+    expect(final.xorResult).toEqual(xorBytes(final.image, final.otherImage).slice(0, 16))
+    expect(final.diffIndices).toHaveLength(16)
+    expect(
+      final.diffIndices.map((at, block) => (at >= 0 ? block : -1)).filter((b) => b >= 0),
+    ).toEqual([0])
+    expect(final.diffIndices[0]).toBe(0)
   })
 
   it('接错了被拒绝，进度不前进', () => {
     let state = init()
 
-    // 一路推进到 CBC 的第 0 块（中间要穿过 ECB 的三块和一次补齐）
     for (let guard = 0; guard < 12; guard++) {
       const step = A8_SCHEDULE[state.index]
       if (step?.kind === 'block' && step.mode === 'cbc') break
@@ -138,32 +150,47 @@ describe('A8 · 分组模式', () => {
     }
   })
 
-  it('问答答错被拒绝', () => {
+  it('逐字节异或填错被拒绝', () => {
     let state = init()
     for (let guard = 0; guard < 32; guard++) {
-      if (A8_SCHEDULE[state.index]?.kind === 'question') break
+      if (A8_SCHEDULE[state.index]?.kind === 'xor') break
       const next = a8Modes.expected(state)
       if (!next) break
       const result = a8Modes.step(state, next)
       if (!result.ok) throw new Error(result.misstep.message)
       state = result.state
     }
-
-    const first = QUESTIONS[0]
-    if (!first) throw new Error('没有题目')
-    const wrong = (first.answer + 1) % first.options.length
-    const bad = a8Modes.step(state, { kind: 'question', choice: wrong })
+    const expected = a8Modes.expected(state)
+    if (expected?.kind !== 'xor') throw new Error('应该是异或阶段')
+    const bad = a8Modes.step(state, { kind: 'xor', value: (expected.value + 1) & 0xff })
     expect(bad.ok).toBe(false)
     if (!bad.ok) expect(bad.state.mistakes).toBe(1)
   })
 
-  it('nonce 重用：C1 ⊕ C2 = P1 ⊕ P2', () => {
+  it('逐块差异定位填错被拒绝，且非第 0 块确实没有差异', () => {
     const state = init()
-    const other = [...state.image.slice(16), ...state.image.slice(0, 16)]
+    expect(expectedDiffAt(state, 0)).toBe(0)
+    for (let block = 1; block < TOTAL_BLOCKS; block++) {
+      expect(expectedDiffAt(state, block)).toBe(-1)
+    }
+    let cursor = state
+    while (A8_SCHEDULE[cursor.index]?.kind !== 'diff') {
+      const next = a8Modes.expected(cursor)
+      if (!next) throw new Error('没走到 diff 阶段')
+      const result = a8Modes.step(cursor, next)
+      if (!result.ok) throw new Error(result.misstep.message)
+      cursor = result.state
+    }
+    const bad = a8Modes.step(cursor, { kind: 'diff', byte: -1 })
+    expect(bad.ok).toBe(false)
+    if (!bad.ok) expect(bad.state.mistakes).toBe(1)
+  })
 
+  it('nonce 重用：C1 ⊕ C2 = P1 ⊕ P2（域函数对照）', () => {
+    const state = init()
     const first = encryptCtr(state.image, state.key, state.nonce)
-    const second = encryptCtr(other, state.key, state.nonce)
-    expect(xorBytes(first, second)).toEqual(xorBytes(state.image, other))
+    const second = encryptCtr(state.otherImage, state.key, state.nonce)
+    expect(xorBytes(first, second)).toEqual(xorBytes(state.image, state.otherImage))
   })
 
   it('图像本身有重复块，顶上两行是纯背景', () => {

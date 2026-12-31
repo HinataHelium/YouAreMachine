@@ -2,8 +2,10 @@ import { Fragment, useState } from 'react'
 import {
   A8_SCHEDULE,
   type A8BlockStep,
+  type A8DiffStep,
   type A8Mode,
   type A8State,
+  type A8XorStep,
   a8Modes,
   ctrKeystream,
   distinctBlocks,
@@ -12,7 +14,6 @@ import {
   expectedValues,
   MODE_TITLE,
   modeCipher,
-  QUESTIONS,
   SPOT_BYTES,
   sliceBlock,
   TOTAL_BLOCKS,
@@ -59,10 +60,10 @@ export function A8Level({ onExit }: { onExit: () => void }) {
       <header className="level-head">
         <div>
           <p className="eyebrow">AES · A8</p>
-          <h2>分组模式</h2>
+          <h2>分组模式执行台</h2>
           <p className="hint">
             分组密码只会加密 16 个字节。三种模式的差别全在 AES <strong>外面</strong> ——
-            你先亲手把这一层接三遍，再回答问题。
+            亲手接完三遍，再做两组真实实验把结论跑出来。
           </p>
         </div>
         <div className="level-head-right">
@@ -90,35 +91,43 @@ export function A8Level({ onExit }: { onExit: () => void }) {
         <RevealPanel state={state} mode={step.mode} onNext={() => run({ kind: 'reveal' })} />
       ) : null}
 
-      {step?.kind === 'question' ? (
-        <div className="task-card">
-          <div className="task-head">
-            <span className="task-index">
-              第 {step.index + 1} 问 / {QUESTIONS.length}
-            </span>
-            <h3>{QUESTIONS[step.index]?.question}</h3>
-          </div>
-          <div className="op-row">
-            {QUESTIONS[step.index]?.options.map((option, index) => (
-              <button
-                key={option}
-                type="button"
-                className="btn"
-                onClick={() => run({ kind: 'question', choice: index })}
-              >
-                {option}
-              </button>
-            ))}
-          </div>
-        </div>
+      {step?.kind === 'xor' ? (
+        <XorPanel
+          state={state}
+          step={step}
+          text={text}
+          onChange={setText}
+          onSubmit={() => {
+            const value = Number.parseInt(text, 16)
+            if (Number.isInteger(value)) run({ kind: 'xor', value })
+          }}
+        />
       ) : null}
 
-      <ConclusionList state={state} />
+      {step?.kind === 'diff' ? (
+        <DiffPanel
+          state={state}
+          step={step}
+          text={text}
+          onChange={setText}
+          onSubmit={() => {
+            if (text === '-1') run({ kind: 'diff', byte: -1 })
+            else {
+              const byte = Number.parseInt(text, 10)
+              if (Number.isInteger(byte)) run({ kind: 'diff', byte })
+            }
+          }}
+        />
+      ) : null}
+
+      <MachineLedger state={state} />
 
       {solved ? (
         <Recap
           rows={[
             { label: '手动接块', value: '3 模式 × 3 块' },
+            { label: '逐字节异或', value: '16 字节' },
+            { label: '逐块比对', value: '16 块' },
             { label: '错误次数', value: String(state.mistakes) },
             { label: 'seed', value: seed },
           ]}
@@ -175,9 +184,7 @@ function BlockPanel({
       <FlowDiagram mode={step.mode} />
 
       {step.mode === 'ecb' ? (
-        <p className="hint">
-          ECB 没有任何连接：这一块原样送进 AES，前一块的密文和它毫无关系。 按一下，把这一块接过去。
-        </p>
+        <p className="hint">ECB 没有任何连接：这一块原样送进 AES，前一块的密文和它毫无关系。</p>
       ) : null}
 
       {step.mode === 'cbc' ? (
@@ -303,31 +310,207 @@ function RevealPanel({
         )}
       </div>
 
-      {mode === 'ecb' ? (
-        <Callout tone="ok" title="结论">
-          ECB 外面什么都不做，所以图里的结构被原样搬进密文：纯色背景还是一大片相同的块，
-          圆的轮廓依然能看出来。
-        </Callout>
-      ) : null}
-      {mode === 'cbc' ? (
-        <Callout tone="ok" title="结论">
-          每块先和上一块密文异或，相同的明文块在不同位置就得到不同的输入 —— 重复结构被打散。
-          代价：必须串行、需要 IV、需要填充。
-        </Callout>
-      ) : null}
-      {mode === 'ctr' ? (
-        <Callout tone="ok" title="结论">
-          AES 的输出当密钥流，逐个异或。可并行、可随机访问、不用填充。
-          但也因此没有扩散：改明文一个比特，只改密文一个比特。
-        </Callout>
-      ) : null}
-
       <div className="op-row">
         <button type="button" className="btn btn-primary" onClick={onNext}>
-          看问题
+          补齐并进入下一模式
         </button>
       </div>
     </div>
+  )
+}
+
+/** 同一 nonce 加密两条不同消息：逐字节算出 C1 ⊕ C2 */
+function XorPanel({
+  state,
+  step,
+  text,
+  onChange,
+  onSubmit,
+}: {
+  state: A8State
+  step: A8XorStep
+  text: string
+  onChange: (next: string) => void
+  onSubmit: () => void
+}) {
+  const at = step.index
+  const clean = text
+    .replace(/[^0-9a-fA-F]/g, '')
+    .slice(0, 2)
+    .toLowerCase()
+  const plainXor = xorBytes(state.image, state.otherImage)
+
+  return (
+    <div className="task-card">
+      <div className="task-head">
+        <span className="task-index">实验一 · nonce 重用 · 字节 {at + 1} / 16</span>
+        <h3>同一 nonce 加密两条不同消息，逐字节算 C1 ⊕ C2</h3>
+      </div>
+
+      <p className="hint">
+        两条消息共用同一个 nonce 和密钥。把第 0 块第 {at} 字节的两个密文字节异或，填进结果槽。
+      </p>
+
+      <div className="xor-row">
+        <ByteChunk label="C1 第 0 块" bytes={state.c1.slice(0, 16)} />
+        <span className="xor-sign">⊕</span>
+        <ByteChunk label="C2 第 0 块" bytes={state.c2.slice(0, 16)} />
+        <span className="xor-sign">=</span>
+        <code className="rk-word">{state.xorResult.map((b) => toHex([b])).join(' ')}</code>
+      </div>
+
+      <div className="word-input">
+        <label className="hex-field">
+          <span>第 {at} 字节的异或结果</span>
+          <input
+            className="hex-input"
+            value={clean}
+            placeholder="00"
+            spellCheck={false}
+            inputMode="text"
+            onChange={(event) => onChange(event.target.value)}
+            onKeyDown={(event) => {
+              if (event.key === 'Enter') onSubmit()
+            }}
+          />
+        </label>
+        <span className="word-preview">
+          对照：P1 ⊕ P2 的第 {at} 字节 = 0x{toHex([plainXor[at] as number])}
+        </span>
+        <button
+          type="button"
+          className="btn btn-primary"
+          onClick={onSubmit}
+          disabled={clean.length !== 2}
+        >
+          写入结果槽
+        </button>
+      </div>
+    </div>
+  )
+}
+
+/** 翻转明文第 0 块一个比特：逐块定位前后 CTR 密文的首个差异字节 */
+function DiffPanel({
+  state,
+  step,
+  text,
+  onChange,
+  onSubmit,
+}: {
+  state: A8State
+  step: A8DiffStep
+  text: string
+  onChange: (next: string) => void
+  onSubmit: () => void
+}) {
+  const at = step.index
+  const before = encryptCtr(state.image, state.key, state.nonce)
+  const b0 = sliceBlock(before, at)
+  const b1 = sliceBlock(state.flippedCipher, at)
+  const clean = text.replace(/[^-0-9]/g, '').slice(0, 2)
+
+  return (
+    <div className="task-card">
+      <div className="task-head">
+        <span className="task-index">
+          实验二 · 明文单比特翻转 · 块 {at + 1} / {TOTAL_BLOCKS}
+        </span>
+        <h3>逐块定位前后 CTR 密文的首个差异字节</h3>
+      </div>
+
+      <p className="hint">
+        明文第 0 块第 0 字节的最高位被翻转，其余字节未动。逐字节比对第 {at}{' '}
+        块的前后密文，填出第一个不同的字节下标（0..15）；若全相同填 -1。
+      </p>
+
+      <div className="xor-row">
+        <ByteChunk label="翻转前密文" bytes={b0} />
+        <ByteChunk label="翻转后密文" bytes={b1} />
+      </div>
+
+      <div className="word-input">
+        <label className="hex-field">
+          <span>首个差异字节下标</span>
+          <input
+            className="hex-input"
+            value={clean}
+            placeholder="-1"
+            spellCheck={false}
+            inputMode="numeric"
+            onChange={(event) => onChange(event.target.value)}
+            onKeyDown={(event) => {
+              if (event.key === 'Enter') onSubmit()
+            }}
+          />
+        </label>
+        <span className="word-preview">
+          {state.diffIndices.length > 0
+            ? `已定位 ${state.diffIndices.length} 块：${state.diffIndices.join(' ')}`
+            : '0..15 表示差异字节位置，-1 表示整块相同'}
+        </span>
+        <button
+          type="button"
+          className="btn btn-primary"
+          onClick={onSubmit}
+          disabled={clean === '' || clean === '-'}
+        >
+          写入账本
+        </button>
+      </div>
+    </div>
+  )
+}
+
+/** 状态账本：结论由机器跑出来，不是选择题的答案 */
+function MachineLedger({ state }: { state: A8State }) {
+  const xorDone = state.xorResult.length === 16
+  const p1xorP2 = xorBytes(state.image, state.otherImage)
+  const xorEqual = xorDone && state.xorResult.every((b, i) => b === p1xorP2[i])
+  const diffDone = state.diffIndices.length === TOTAL_BLOCKS
+  const changedBlocks = state.diffIndices.map((at, i) => (at >= 0 ? i : -1)).filter((i) => i >= 0)
+
+  return (
+    <section className="word-table">
+      <div className="reveal-head">
+        <h3>状态账本</h3>
+        <p className="hint">实验结论逐项摊在这里，由玩家亲手核对出来。</p>
+      </div>
+      <div className="round-keys">
+        <div className="round-key-row">
+          <span className="rk-label">C1 ⊕ C2</span>
+          <code className="rk-word">
+            {state.xorResult.length > 0
+              ? state.xorResult.map((b) => toHex([b])).join(' ')
+              : '待逐字节计算'}
+          </code>
+        </div>
+        <div className="round-key-row">
+          <span className="rk-label">P1 ⊕ P2</span>
+          <code className="rk-word">{p1xorP2.map((b) => toHex([b])).join(' ')}</code>
+        </div>
+        {xorDone ? (
+          <Callout tone="ok" title={xorEqual ? '逐字节相同' : '不一致'}>
+            {xorEqual
+              ? '密钥流被整个消掉：C1 ⊕ C2 = P1 ⊕ P2。同一个 nonce 绝不能复用。'
+              : '请复核逐字节异或结果。'}
+          </Callout>
+        ) : null}
+        <div className="round-key-row">
+          <span className="rk-label">变化块</span>
+          <code className="rk-word">
+            {diffDone
+              ? `${changedBlocks.length} / ${TOTAL_BLOCKS}（${changedBlocks.join(', ')}）`
+              : `已核对 ${state.diffIndices.length} / ${TOTAL_BLOCKS}`}
+          </code>
+        </div>
+        {diffDone ? (
+          <Callout tone="ok" title="CTR 扩散">
+            只改动明文第 0 块的一个比特，只有第 0 块密文变化，其余 15 块不变。
+          </Callout>
+        ) : null}
+      </div>
+    </section>
   )
 }
 
@@ -456,73 +639,6 @@ export function ImageGrid({
       </div>
     </figure>
   )
-}
-
-function ConclusionList({ state }: { state: A8State }) {
-  const answered = QUESTIONS.map((question, index) => ({ question, index })).filter((entry) => {
-    const stepIndex = A8_SCHEDULE.findIndex(
-      (step) => step.kind === 'question' && step.index === entry.index,
-    )
-    return stepIndex >= 0 && state.index > stepIndex
-  })
-
-  if (answered.length === 0) return null
-
-  return (
-    <div className="conclusions">
-      {answered.map((entry) => (
-        <div key={entry.question.id} className="conclusion-item">
-          <Callout tone="ok" title={`第 ${entry.index + 1} 问的结论`}>
-            {entry.question.explain}
-          </Callout>
-          <QuestionDemo state={state} index={entry.index} />
-        </div>
-      ))}
-    </div>
-  )
-}
-
-/** 答完题之后立刻给证据，而不是只给一句话 */
-function QuestionDemo({ state, index }: { state: A8State; index: number }) {
-  if (index === 2) {
-    const flipped = [...state.image]
-    flipped[0] = (flipped[0] as number) ^ 0x01
-    const before = encryptCtr(state.image, state.key, state.nonce)
-    const after = encryptCtr(flipped, state.key, state.nonce)
-    let changed = 0
-    for (let block = 0; block < TOTAL_BLOCKS; block++) {
-      if (sliceBlock(before, block).join(',') !== sliceBlock(after, block).join(',')) changed++
-    }
-    return (
-      <div className="mode-result">
-        <ImageGrid bytes={before} caption="CTR 密文" />
-        <ImageGrid bytes={after} caption="翻转明文第 1 个比特后" />
-        <span className="badge">
-          变化的密文块：{changed} / {TOTAL_BLOCKS}
-        </span>
-      </div>
-    )
-  }
-
-  if (index === 3) {
-    const other = [...state.image.slice(16), ...state.image.slice(0, 16)]
-    const first = encryptCtr(state.image, state.key, state.nonce)
-    const second = encryptCtr(other, state.key, state.nonce)
-    const cipherXor = xorBytes(first, second)
-    const plainXor = xorBytes(state.image, other)
-    const equal = cipherXor.join(',') === plainXor.join(',')
-    return (
-      <div className="mode-result">
-        <ImageGrid bytes={cipherXor} caption="C1 ⊕ C2" />
-        <ImageGrid bytes={plainXor} caption="P1 ⊕ P2" />
-        <span className={equal ? 'badge badge-ok' : 'badge'}>
-          {equal ? '✓ 逐字节相同' : '不同'}
-        </span>
-      </div>
-    )
-  }
-
-  return null
 }
 
 function doneBlocks(state: A8State, mode: A8Mode): number[] {

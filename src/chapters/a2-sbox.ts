@@ -1,145 +1,199 @@
 /**
- * A2 · 从零推导 S-box
+ * A2 · S-box 生成流水线
  *
- * S-box 不是一张来路不明的表。它只有两步：
- *   1. 在 GF(2⁸) 里求逆元（0 约定映到 0）
- *   2. 对结果做一次仿射变换
+ * 玩家不是抽 4 个字节填答案，而是作为 S-box 生成器走完全部 256 个输入：
+ *   1. 在 GF(2⁸) 里求逆 b = inv(x)（0 约定映到 0）
+ *   2. 5 路仿射异或：b ⊕ rotl(b,1) ⊕ ... ⊕ rotl(b,4) ⊕ 0x63
  *
- * 本关抽 4 个字节，每个都要亲手走完这两步，最后把整张表算出来。
- * 玩家算出来的值直接和 sbox.ts 的现算结果比较 —— 同一套代码，没有第二份。
+ * 每个字节 6 个微操作，1536 步填满 16×16 表。
+ * 可随时显式授权代做剩余步骤，代做数记账；终局整表逐字节等于 sbox.ts 的 SBOX。
  */
 
 import type { AssistConfig, Machine, Op, StepResult, ViewModel } from '../core/machine'
-import { Rng } from '../core/prng'
 import { inv } from '../domains/aes/gf'
-import { affine } from '../domains/aes/sbox'
+import { affine, SBOX } from '../domains/aes/sbox'
 
-export type A2Stage = 'inverse' | 'affine'
+export type A2Commit =
+  | { readonly kind: 'setInv' }
+  | { readonly kind: 'setAcc' }
+  | { readonly kind: 'pushTable' }
 
-export interface A2Task {
-  readonly stage: A2Stage
-  readonly input: number
+export interface A2MicroOp {
+  readonly index: number
+  readonly label: string
+  readonly rule: string
+  readonly expected: number
+  readonly commit: A2Commit
 }
+
+export type A2Op =
+  | { readonly kind: 'value'; readonly value: number }
+  | { readonly kind: 'delegateRest' }
 
 export interface A2State {
-  readonly tasks: readonly A2Task[]
-  readonly index: number
+  readonly program: readonly A2MicroOp[]
+  readonly pc: number
+  readonly invReg: number
+  readonly acc: number
+  readonly table: readonly number[]
   readonly mistakes: number
-  /** 已经亲手推完 S-box 输出的输入字节 */
-  readonly derived: readonly number[]
+  readonly delegated: number
+  readonly finished: boolean
 }
 
-export type A2Op = { readonly kind: 'answer'; readonly value: number }
-
-export type A2Event =
-  | { readonly kind: 'derived'; readonly input: number; readonly output: number }
-  | { readonly kind: 'next'; readonly index: number }
-
-/** 抽几个字节来手算 */
-export const A2_SAMPLES = 4
-
-/** 某个任务的正确答案：求逆阶段给逆元，仿射阶段给 S-box 输出 */
-export function answerOf(task: A2Task): number {
-  return task.stage === 'inverse' ? inv(task.input) : affine(inv(task.input))
+export function rotl8(value: number, shift: number): number {
+  const s = shift & 7
+  return ((value << s) | (value >>> (8 - s))) & 0xff
 }
 
-function buildTasks(rng: Rng): A2Task[] {
-  const pool = Array.from({ length: 256 }, (_, index) => index)
-  const picked: number[] = []
-  for (let i = 0; i < A2_SAMPLES; i++) {
-    const at = rng.nextInt(pool.length)
-    picked.push(pool[at] as number)
-    pool[at] = pool[pool.length - 1] as number
-    pool.pop()
+function buildProgram(): A2MicroOp[] {
+  const program: A2MicroOp[] = []
+  for (let index = 0; index < 256; index++) {
+    const b = inv(index)
+    const computed = affine(b)
+    if (computed !== (SBOX[index] as number)) {
+      throw new Error(`S-box 生成与参考实现不一致：0x${index.toString(16)}`)
+    }
+    program.push({
+      index,
+      label: `0x${hex(index)} · 求逆`,
+      rule: '在 GF(2⁸) 中求 x 的乘法逆元（0 映到 0），写入逆元寄存器。',
+      expected: b,
+      commit: { kind: 'setInv' },
+    })
+    let acc = b
+    for (let step = 1; step <= 4; step++) {
+      const rotated = rotl8(b, step)
+      acc ^= rotated
+      program.push({
+        index,
+        label: `0x${hex(index)} · 仿射 ${step}/4`,
+        rule: `把逆元循环左移 ${step} 位，与累加器异或，写出新累加器。`,
+        expected: acc,
+        commit: { kind: 'setAcc' },
+      })
+    }
+    program.push({
+      index,
+      label: `0x${hex(index)} · 异或 0x63`,
+      rule: '累加器异或 0x63，写入 S-box 表第 index 格。',
+      expected: computed,
+      commit: { kind: 'pushTable' },
+    })
   }
-
-  const tasks: A2Task[] = []
-  for (const input of picked) {
-    tasks.push({ stage: 'inverse', input })
-    tasks.push({ stage: 'affine', input })
-  }
-  return tasks
+  return program
 }
+
+export const A2_PROGRAM: readonly A2MicroOp[] = buildProgram()
 
 export const a2Sbox: Machine<A2State, A2Op, A2Event> = {
   id: 'aes.a2',
 
-  init(seed: string, _assist: AssistConfig): A2State {
-    const rng = new Rng(`a2:${seed}`)
-    return { tasks: buildTasks(rng), index: 0, mistakes: 0, derived: [] }
+  init(_seed: string, _assist: AssistConfig): A2State {
+    return {
+      program: A2_PROGRAM,
+      pc: 0,
+      invReg: 0,
+      acc: 0,
+      table: [],
+      mistakes: 0,
+      delegated: 0,
+      finished: false,
+    }
   },
 
   legal(state: A2State): readonly Op[] {
-    return state.index >= state.tasks.length ? [] : [{ kind: 'answer' }]
+    return state.finished ? [] : [{ kind: 'value' }, { kind: 'delegateRest' }]
   },
 
   expected(state: A2State): A2Op | null {
-    const task = state.tasks[state.index]
-    return task ? { kind: 'answer', value: answerOf(task) } : null
+    const micro = state.program[state.pc]
+    return micro ? { kind: 'value', value: micro.expected } : null
   },
 
   step(state: A2State, op: A2Op): StepResult<A2State, A2Event> {
-    const task = state.tasks[state.index]
-    if (!task) {
-      return { ok: false, state, misstep: { kind: 'illegal', message: '四个字节都推完了' } }
+    const micro = state.program[state.pc]
+    if (!micro || state.finished) {
+      return { ok: false, state, misstep: { kind: 'illegal', message: 'S-box 表已经填满' } }
     }
-    if (op.kind !== 'answer') {
-      return { ok: false, state, misstep: { kind: 'illegal', message: '这一关要直接填结果' } }
+
+    if (op.kind === 'delegateRest') {
+      let cursor = state
+      const delegated = state.program.length - state.pc
+      while (cursor.pc < cursor.program.length) {
+        const m = cursor.program[cursor.pc] as A2MicroOp
+        cursor = apply(cursor, m)
+        cursor = { ...cursor, pc: cursor.pc + 1, finished: cursor.pc + 1 >= cursor.program.length }
+      }
+      return {
+        ok: true,
+        state: { ...cursor, delegated },
+        events: [{ kind: 'delegated', count: delegated }],
+        auto: true,
+      }
     }
+
     if (!Number.isInteger(op.value) || op.value < 0 || op.value > 255) {
       return { ok: false, state, misstep: { kind: 'illegal', message: '结果必须是 0..255 的字节' } }
     }
-
-    const expected = answerOf(task)
-    if (op.value !== expected) {
+    if (op.value !== micro.expected) {
       return {
         ok: false,
         state: { ...state, mistakes: state.mistakes + 1 },
         misstep: {
           kind: 'wrong-value',
-          message:
-            task.stage === 'inverse'
-              ? `0x${hex(task.input)} 的逆元不是 0x${hex(op.value)}`
-              : `仿射之后不是 0x${hex(op.value)}`,
-          divergenceAt: state.index,
+          message: `${micro.label}：${micro.rule}`,
+          divergenceAt: state.pc,
         },
       }
     }
 
-    const derived = task.stage === 'affine' ? [...state.derived, task.input] : state.derived
-    const nextIndex = state.index + 1
-
+    const next = apply(state, micro)
+    const pc = state.pc + 1
     return {
       ok: true,
-      state: { ...state, index: nextIndex, derived },
-      events:
-        task.stage === 'affine'
-          ? [
-              { kind: 'derived', input: task.input, output: expected },
-              { kind: 'next', index: nextIndex },
-            ]
-          : [{ kind: 'next', index: nextIndex }],
+      state: { ...next, pc, finished: pc >= state.program.length },
+      events: [{ kind: 'executed', pc }],
     }
   },
 
   status(state: A2State) {
-    return state.index >= state.tasks.length ? 'solved' : 'running'
+    return state.finished ? 'solved' : 'running'
   },
 
   view(state: A2State): ViewModel {
+    const micro = state.program[state.pc]
     return {
-      index: state.index,
-      total: state.tasks.length,
-      stage: state.tasks[state.index]?.stage ?? null,
-      derived: state.derived.length,
+      pc: state.pc,
+      total: state.program.length,
+      label: micro?.label ?? null,
+      rule: micro?.rule ?? null,
+      filled: state.table.length,
+      mistakes: state.mistakes,
+      delegated: state.delegated,
     }
   },
 
   reference(state: A2State): readonly A2Op[] {
-    return state.tasks.slice(state.index).map((task) => ({ kind: 'answer', value: answerOf(task) }))
+    return state.program.slice(state.pc).map((micro) => ({ kind: 'value', value: micro.expected }))
   },
 }
 
-function hex(value: number): string {
+export type A2Event =
+  | { readonly kind: 'executed'; readonly pc: number }
+  | { readonly kind: 'delegated'; readonly count: number }
+
+function apply(state: A2State, micro: A2MicroOp): A2State {
+  switch (micro.commit.kind) {
+    case 'setInv':
+      return { ...state, invReg: micro.expected, acc: micro.expected }
+    case 'setAcc':
+      return { ...state, acc: micro.expected }
+    case 'pushTable':
+      return { ...state, table: [...state.table, micro.expected] }
+  }
+}
+
+export function hex(value: number): string {
   return value.toString(16).padStart(2, '0')
 }

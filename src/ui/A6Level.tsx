@@ -21,7 +21,6 @@ const PHASE_LABEL: Record<string, string> = {
   shift: 'ShiftRows',
   mix: 'MixColumns',
   ark: 'AddRoundKey',
-  choose: '末轮：要不要列混合？',
 }
 
 export function A6Level({ onExit }: { onExit: () => void }) {
@@ -165,28 +164,6 @@ export function A6Level({ onExit }: { onExit: () => void }) {
                   onClick={() => run({ kind: 'shift', offsets: [0, 1, 2, 3] })}
                 >
                   执行 ShiftRows
-                </button>
-              </div>
-            </>
-          ) : null}
-
-          {phase === 'choose' ? (
-            <>
-              <p className="hint">最后一轮了。SubBytes 和 ShiftRows 都做完了 —— 下一步是什么？</p>
-              <div className="op-row">
-                <button
-                  type="button"
-                  className="btn"
-                  onClick={() => run({ kind: 'choose', phase: 'mix' })}
-                >
-                  再做一次 MixColumns
-                </button>
-                <button
-                  type="button"
-                  className="btn btn-primary"
-                  onClick={() => run({ kind: 'choose', phase: 'ark' })}
-                >
-                  直接 AddRoundKey
                 </button>
               </div>
             </>

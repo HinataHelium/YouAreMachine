@@ -3,8 +3,9 @@
  *
  * 完整的 AES-128 加密，41 步：
  *   AddRoundKey(0) → 九轮 [SubBytes, ShiftRows, MixColumns, AddRoundKey]
- *   → 末轮 [SubBytes, ShiftRows, ⚠选择, AddRoundKey]
+ *   → 末轮 [SubBytes, ShiftRows, AddRoundKey]
  *
+ * 末轮没有 MixColumns 是机器调度表的一部分，不是一道判断题。
  * 一层是一个操作，但每层抽查 4 格：
  *   SubBytes / AddRoundKey 抽 4 个分散格；
  *   MixColumns 只抽每列 1 格 —— 因为算某一列的任何一个输出字节，都必须把整列四个输入用上，
@@ -22,7 +23,7 @@ import { SBOX } from '../domains/aes/sbox'
 
 export const A6_ROUNDS = 10
 
-export type A6Phase = 'ark' | 'sub' | 'shift' | 'mix' | 'choose'
+export type A6Phase = 'ark' | 'sub' | 'shift' | 'mix'
 
 export interface A6Step {
   readonly round: number
@@ -46,7 +47,6 @@ export function buildSchedule(): A6Step[] {
   }
   steps.push({ round: A6_ROUNDS, phase: 'sub' })
   steps.push({ round: A6_ROUNDS, phase: 'shift' })
-  steps.push({ round: A6_ROUNDS, phase: 'choose' })
   steps.push({ round: A6_ROUNDS, phase: 'ark' })
   return steps
 }
@@ -65,7 +65,6 @@ export interface A6State {
 export type A6Op =
   | { readonly kind: 'layer'; readonly values: readonly number[] }
   | { readonly kind: 'shift'; readonly offsets: readonly number[] }
-  | { readonly kind: 'choose'; readonly phase: 'mix' | 'ark' }
 
 export type A6Event = {
   readonly kind: 'applied'
@@ -107,8 +106,6 @@ function applyStep(state: readonly number[], step: A6Step, roundKey: readonly nu
       return Array.from(shiftRows(block))
     case 'mix':
       return Array.from(mixColumns(block))
-    default:
-      return [...state]
   }
 }
 
@@ -129,27 +126,15 @@ export const a6Cipher: Machine<A6State, A6Op, A6Event> = {
   legal(state: A6State): readonly Op[] {
     const step = A6_SCHEDULE[state.index]
     if (!step) return []
-    switch (step.phase) {
-      case 'shift':
-        return [{ kind: 'shift' }]
-      case 'choose':
-        return [{ kind: 'choose' }]
-      default:
-        return [{ kind: 'layer' }]
-    }
+    return step.phase === 'shift' ? [{ kind: 'shift' }] : [{ kind: 'layer' }]
   },
 
   expected(state: A6State): A6Op | null {
     const step = A6_SCHEDULE[state.index]
     if (!step) return null
-    switch (step.phase) {
-      case 'shift':
-        return { kind: 'shift', offsets: [0, 1, 2, 3] }
-      case 'choose':
-        return { kind: 'choose', phase: 'ark' }
-      default:
-        return { kind: 'layer', values: [...expectedValues(state, step)] }
-    }
+    return step.phase === 'shift'
+      ? { kind: 'shift', offsets: [0, 1, 2, 3] }
+      : { kind: 'layer', values: [...expectedValues(state, step)] }
   },
 
   step(state: A6State, op: A6Op): StepResult<A6State, A6Event> {
@@ -175,22 +160,6 @@ export const a6Cipher: Machine<A6State, A6Op, A6Event> = {
       const roundKey = state.roundKeys[step.round] as readonly number[]
       const next = applyStep(state.state, step, roundKey)
       return applied(state, next)
-    }
-
-    if (step.phase === 'choose') {
-      if (op.kind !== 'choose') return wrongStage(state, '判断末轮要不要列混合')
-      if (op.phase !== 'ark') {
-        return {
-          ok: false,
-          state: { ...state, mistakes: state.mistakes + 1 },
-          misstep: {
-            kind: 'wrong-value',
-            message: '末轮没有 MixColumns —— 再加一次，密文就完全错了',
-            divergenceAt: state.index,
-          },
-        }
-      }
-      return { ok: true, state: { ...state, index: state.index + 1 }, events: [] }
     }
 
     if (op.kind !== 'layer') return wrongStage(state, phaseName(step.phase))
@@ -270,8 +239,6 @@ function phaseName(phase: A6Phase): string {
       return 'ShiftRows'
     case 'mix':
       return 'MixColumns'
-    default:
-      return '选择'
   }
 }
 

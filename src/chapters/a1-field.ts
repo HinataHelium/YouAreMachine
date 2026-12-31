@@ -1,18 +1,19 @@
 /**
- * A1 · GF(2⁸) 实验室
+ * A1 · GF(2⁸) 逐位运算单元
  *
- * 四种任务，由浅入深，都要求玩家真的把字节当多项式算一遍：
- *   sum   加法就是异或 —— 因为特征为 2
- *   xtime 乘 x —— 左移，溢出则按 m(x) 折回
- *   mul   任意乘法 —— 8 轮 shift-and-add，每轮由玩家判断是否累加
- *   inv   求逆 —— 用 3 的幂表把乘法变成指数加法
+ * 玩家不是填 7 个答案，而是作为 ALU 执行 39 个微操作：
+ *   sum   逐位异或门：8 个_bit 输出，一位一位写进输出寄存器
+ *   xtime 左移 + 条件折回：锁存进位位，再按进位决定是否异或 0x1b
+ *   mul   8 轮 shift-and-add：每轮按 b 的最低位门控累加，再拨一次时钟
+ *   inv   3^k 对数/指数表机器：查 log 位置、算 255-log、读 exp 值
  *
- * 代数结构由 polynomial.ts 提供，运算仍然只有 gf.ts 那一份实现。
+ * 所有微操作作用在可见寄存器上；终局结果逐项等于 gf.ts 的 mul / xtime / inv。
  */
 
 import type { AssistConfig, Machine, Op, StepResult, ViewModel } from '../core/machine'
 import { Rng } from '../core/prng'
-import { inv, mul, xtime } from '../domains/aes/gf'
+import { inv, xtime } from '../domains/aes/gf'
+import { discreteLog, powerCycle } from '../domains/aes/polynomial'
 
 export type A1TaskKind = 'sum' | 'xtime' | 'mul' | 'inv'
 
@@ -22,69 +23,214 @@ export interface A1Task {
   readonly b: number
 }
 
-/** 一次乘法任务进行到哪一轮 */
-export interface MulCursor {
-  readonly a: number
-  readonly b: number
-  readonly acc: number
-  readonly round: number
+export type A1Commit =
+  | { readonly kind: 'setOutBit'; readonly bit: number }
+  | { readonly kind: 'shiftWithCarry' }
+  | { readonly kind: 'setOut' }
+  | { readonly kind: 'setAcc' }
+  | { readonly kind: 'clockMul' }
+  | { readonly kind: 'setLogIndex' }
+  | { readonly kind: 'setExpIndex' }
+  | { readonly kind: 'pushOut' }
+  | { readonly kind: 'pushAcc' }
+
+export interface A1MicroOp {
+  readonly label: string
+  readonly rule: string
+  readonly kind: 'value' | 'tick'
+  /** 该微操作的期望值；tick 为 null */
+  readonly expected: number | null
+  readonly commit: A1Commit
 }
 
 export type A1Op =
-  | { readonly kind: 'answer'; readonly value: number }
-  | { readonly kind: 'round'; readonly take: boolean }
-
-export type A1Event =
-  | {
-      readonly kind: 'round'
-      readonly round: number
-      readonly take: boolean
-      readonly a: number
-      readonly b: number
-      readonly acc: number
-    }
-  | { readonly kind: 'next'; readonly index: number }
+  | { readonly kind: 'value'; readonly value: number }
+  | { readonly kind: 'tick' }
+  | { readonly kind: 'delegateRest' }
 
 export interface A1State {
   readonly tasks: readonly A1Task[]
-  readonly index: number
-  readonly cursor: MulCursor | null
+  readonly program: readonly A1MicroOp[]
+  readonly pc: number
+  /** 当前任务的工作寄存器 */
+  readonly a: number
+  readonly b: number
+  readonly acc: number
+  readonly out: number
+  readonly carry: number
+  readonly logIndex: number
+  readonly expIndex: number
+  /** 已锁存的任务结果 */
+  readonly results: readonly number[]
   readonly mistakes: number
+  readonly delegated: number
+  readonly finished: boolean
 }
 
 export const MUL_ROUNDS = 8
-
-function answerOf(task: A1Task): number {
-  switch (task.kind) {
-    case 'sum':
-      return task.a ^ task.b
-    case 'xtime':
-      return xtime(task.a)
-    case 'mul':
-      return mul(task.a, task.b)
-    case 'inv':
-      return inv(task.a)
-  }
-}
+export const EXP3 = powerCycle(0x03)
+export const LOG3 = discreteLog(0x03)
 
 function buildTasks(rng: Rng): A1Task[] {
-  const tasks: A1Task[] = []
-  // 加法：先来两个，建立"域加法 = 逐位异或"的直觉
-  for (let i = 0; i < 2; i++) tasks.push({ kind: 'sum', a: rng.nextInt(256), b: rng.nextInt(256) })
-  // 乘 x：这是整个域乘法的原子操作
-  for (let i = 0; i < 2; i++) tasks.push({ kind: 'xtime', a: rng.nextInt(256), b: 0 })
-  // 任意乘法：八轮 shift-and-add
-  tasks.push({ kind: 'mul', a: rng.nextInt(256), b: rng.nextInt(256) })
-  // 求逆：非零元素
-  tasks.push({ kind: 'inv', a: 1 + rng.nextInt(255), b: 0 })
-  return tasks
+  return [
+    { kind: 'sum', a: rng.nextInt(256), b: rng.nextInt(256) },
+    { kind: 'sum', a: rng.nextInt(256), b: rng.nextInt(256) },
+    { kind: 'xtime', a: rng.nextInt(256), b: 0 },
+    { kind: 'xtime', a: rng.nextInt(256), b: 0 },
+    { kind: 'mul', a: rng.nextInt(256), b: rng.nextInt(256) },
+    { kind: 'inv', a: 1 + rng.nextInt(255), b: 0 },
+  ]
+}
+
+function buildProgram(tasks: readonly A1Task[]): A1MicroOp[] {
+  const program: A1MicroOp[] = []
+  for (const task of tasks) {
+    if (task.kind === 'sum') {
+      for (let bit = 0; bit < 8; bit++) {
+        const value = (((task.a >> bit) & 1) ^ ((task.b >> bit) & 1)) & 1
+        program.push({
+          label: `异或门 bit ${bit}`,
+          rule: '把 a 和 b 的第 bit 位异或，写入输出寄存器的第 bit 位。',
+          kind: 'value',
+          expected: value,
+          commit: { kind: 'setOutBit', bit },
+        })
+      }
+      program.push({
+        label: '锁存结果',
+        rule: '把 8 位输出寄存器锁存到结果队列。',
+        kind: 'tick',
+        expected: null,
+        commit: { kind: 'pushOut' },
+      })
+    } else if (task.kind === 'xtime') {
+      program.push({
+        label: '左移一位',
+        rule: '把 a 左移一位写入输出寄存器，最高位锁存到进位标志。',
+        kind: 'tick',
+        expected: null,
+        commit: { kind: 'shiftWithCarry' },
+      })
+      program.push({
+        label: '条件折回',
+        rule: '若进位标志为 1，把输出寄存器异或 0x1b；否则原样保留。',
+        kind: 'value',
+        expected: xtime(task.a),
+        commit: { kind: 'setOut' },
+      })
+      program.push({
+        label: '锁存结果',
+        rule: '把输出寄存器锁存到结果队列。',
+        kind: 'tick',
+        expected: null,
+        commit: { kind: 'pushOut' },
+      })
+    } else if (task.kind === 'mul') {
+      let a = task.a
+      let b = task.b
+      let acc = 0
+      for (let round = 0; round < MUL_ROUNDS; round++) {
+        const value = (b & 1) === 1 ? acc ^ a : acc
+        program.push({
+          label: `第 ${round + 1} 轮 · 门控累加`,
+          rule: '按 b 的最低位决定是否把 a 异或进累加器，写出新的累加器。',
+          kind: 'value',
+          expected: value,
+          commit: { kind: 'setAcc' },
+        })
+        program.push({
+          label: `第 ${round + 1} 轮 · 拨时钟`,
+          rule: 'a ← xtime(a)，b ← b >> 1。',
+          kind: 'tick',
+          expected: null,
+          commit: { kind: 'clockMul' },
+        })
+        acc = value
+        a = xtime(a)
+        b >>= 1
+      }
+      program.push({
+        label: '锁存结果',
+        rule: '把 8 轮累加器锁存到结果队列。',
+        kind: 'tick',
+        expected: null,
+        commit: { kind: 'pushAcc' },
+      })
+    } else {
+      const e = LOG3.get(task.a) as number
+      const t = (255 - e) % 255
+      program.push({
+        label: '查离散对数',
+        rule: '在 3^k 表中找到值等于 a 的指数 k，写入 log 指针。',
+        kind: 'value',
+        expected: e,
+        commit: { kind: 'setLogIndex' },
+      })
+      program.push({
+        label: '计算逆指数',
+        rule: '写入 (255 - log) mod 255 作为 exp 指针。',
+        kind: 'value',
+        expected: t,
+        commit: { kind: 'setExpIndex' },
+      })
+      program.push({
+        label: '读指数表',
+        rule: '读出 3^exp 的值，写入输出寄存器。',
+        kind: 'value',
+        expected: inv(task.a),
+        commit: { kind: 'setOut' },
+      })
+      program.push({
+        label: '锁存结果',
+        rule: '把输出寄存器锁存到结果队列。',
+        kind: 'tick',
+        expected: null,
+        commit: { kind: 'pushOut' },
+      })
+    }
+  }
+  return program
 }
 
 function startTask(state: A1State, index: number): A1State {
-  if (index >= state.tasks.length) return { ...state, index, cursor: null }
-  const task = state.tasks[index] as A1Task
-  if (task.kind !== 'mul') return { ...state, index, cursor: null }
-  return { ...state, index, cursor: { a: task.a, b: task.b, acc: 0, round: 0 } }
+  const task = state.tasks[index]
+  if (!task) return { ...state, a: 0, b: 0, acc: 0, out: 0, carry: 0, logIndex: 0, expIndex: 0 }
+  return {
+    ...state,
+    a: task.a,
+    b: task.b,
+    acc: 0,
+    out: 0,
+    carry: 0,
+    logIndex: 0,
+    expIndex: 0,
+  }
+}
+
+function applyCommit(state: A1State, micro: A1MicroOp): A1State {
+  const expected = micro.expected ?? 0
+  switch (micro.commit.kind) {
+    case 'setOutBit': {
+      const mask = 1 << micro.commit.bit
+      return { ...state, out: (state.out & ~mask) | (expected << micro.commit.bit) }
+    }
+    case 'shiftWithCarry':
+      return { ...state, out: (state.a << 1) & 0xff, carry: (state.a >> 7) & 1 }
+    case 'setOut':
+      return { ...state, out: expected }
+    case 'setAcc':
+      return { ...state, acc: expected }
+    case 'clockMul':
+      return { ...state, a: xtime(state.a), b: state.b >> 1 }
+    case 'setLogIndex':
+      return { ...state, logIndex: expected }
+    case 'setExpIndex':
+      return { ...state, expIndex: expected }
+    case 'pushOut':
+      return { ...state, results: [...state.results, state.out] }
+    case 'pushAcc':
+      return { ...state, results: [...state.results, state.acc] }
+  }
 }
 
 export const a1Field: Machine<A1State, A1Op, A1Event> = {
@@ -93,122 +239,131 @@ export const a1Field: Machine<A1State, A1Op, A1Event> = {
   init(seed: string, _assist: AssistConfig): A1State {
     const rng = new Rng(`a1:${seed}`)
     const tasks = buildTasks(rng)
-    return startTask({ tasks, index: 0, cursor: null, mistakes: 0 }, 0)
+    const program = buildProgram(tasks)
+    return startTask(
+      {
+        tasks,
+        program,
+        pc: 0,
+        a: 0,
+        b: 0,
+        acc: 0,
+        out: 0,
+        carry: 0,
+        logIndex: 0,
+        expIndex: 0,
+        results: [],
+        mistakes: 0,
+        delegated: 0,
+        finished: false,
+      },
+      0,
+    )
   },
 
   legal(state: A1State): readonly Op[] {
-    if (state.index >= state.tasks.length) return []
-    return state.cursor ? [{ kind: 'round' }] : [{ kind: 'answer' }]
+    if (state.finished) return []
+    return [
+      { kind: state.program[state.pc]?.kind === 'tick' ? 'tick' : 'value' },
+      { kind: 'delegateRest' },
+    ]
   },
 
   expected(state: A1State): A1Op | null {
-    if (state.cursor) return { kind: 'round', take: (state.cursor.b & 1) === 1 }
-    const task = state.tasks[state.index]
-    if (!task) return null
-    return { kind: 'answer', value: answerOf(task) }
+    const op = state.program[state.pc]
+    if (!op) return null
+    return op.kind === 'tick' ? { kind: 'tick' } : { kind: 'value', value: op.expected as number }
   },
 
   step(state: A1State, op: A1Op): StepResult<A1State, A1Event> {
-    const task = state.tasks[state.index]
-    if (!task) {
-      return { ok: false, state, misstep: { kind: 'illegal', message: '这一关已经做完了' } }
+    const micro = state.program[state.pc]
+    if (!micro || state.finished) {
+      return { ok: false, state, misstep: { kind: 'illegal', message: '运算单元已经停机' } }
     }
 
-    // ---- 乘法任务：一轮一轮判断 ----
-    if (state.cursor) {
-      if (op.kind !== 'round') {
+    if (op.kind === 'delegateRest') {
+      let cursor = state
+      const delegated = state.program.length - state.pc
+      while (cursor.pc < cursor.program.length) {
+        const m = cursor.program[cursor.pc] as A1MicroOp
+        cursor = applyCommit(cursor, m)
+        const pc = cursor.pc + 1
+        cursor = { ...cursor, pc, finished: pc >= cursor.program.length }
+        if (
+          pc < cursor.program.length &&
+          taskForPc(cursor.program, pc) !== taskForPc(cursor.program, pc - 1)
+        ) {
+          cursor = startTask(cursor, taskIndexOf(cursor))
+        }
+      }
+      return {
+        ok: true,
+        state: { ...cursor, delegated },
+        events: [{ kind: 'delegated', count: delegated }],
+        auto: true,
+      }
+    }
+
+    if (micro.kind === 'value') {
+      if (op.kind !== 'value') {
         return {
           ok: false,
           state,
-          misstep: { kind: 'illegal', message: '现在该判断这一轮是否累加，不是填答案' },
+          misstep: { kind: 'illegal', message: `现在该执行：${micro.label}` },
         }
       }
-
-      const { a, b, acc, round } = state.cursor
-      const shouldTake = (b & 1) === 1
-      if (op.take !== shouldTake) {
+      if (op.value !== micro.expected) {
         return {
           ok: false,
           state: { ...state, mistakes: state.mistakes + 1 },
           misstep: {
             kind: 'wrong-value',
-            message: `第 ${round + 1} 轮：乘数的最低位是 ${b & 1}，${shouldTake ? '应该' : '不该'}异或`,
-            divergenceAt: round,
+            message: `${micro.label}：${micro.rule}`,
+            divergenceAt: state.pc,
           },
         }
       }
-
-      const nextAcc = shouldTake ? acc ^ a : acc
-      const nextA = xtime(a)
-      const nextB = b >> 1
-      const nextRound = round + 1
-      const event: A1Event = {
-        kind: 'round',
-        round: nextRound,
-        take: shouldTake,
-        a: nextA,
-        b: nextB,
-        acc: nextAcc,
-      }
-
-      if (nextRound >= MUL_ROUNDS) {
-        const advanced = startTask({ ...state, cursor: null }, state.index + 1)
-        return {
-          ok: true,
-          state: advanced,
-          events: [event, { kind: 'next', index: advanced.index }],
-        }
-      }
-
-      return {
-        ok: true,
-        state: { ...state, cursor: { a: nextA, b: nextB, acc: nextAcc, round: nextRound } },
-        events: [event],
-      }
-    }
-
-    // ---- 其余任务：直接填答案 ----
-    if (op.kind !== 'answer') {
-      return { ok: false, state, misstep: { kind: 'illegal', message: '这个任务要直接填结果' } }
-    }
-    if (!Number.isInteger(op.value) || op.value < 0 || op.value > 255) {
-      return { ok: false, state, misstep: { kind: 'illegal', message: '结果必须是 0..255 的字节' } }
-    }
-
-    const expected = answerOf(task)
-    if (op.value !== expected) {
+    } else if (op.kind !== 'tick') {
       return {
         ok: false,
-        state: { ...state, mistakes: state.mistakes + 1 },
-        misstep: {
-          kind: 'wrong-value',
-          message: `${describe(task)} 的结果不是 0x${hex(op.value)}`,
-          divergenceAt: state.index,
-        },
+        state,
+        misstep: { kind: 'illegal', message: `现在该执行：${micro.label}` },
       }
     }
 
-    const advanced = startTask(state, state.index + 1)
-    return { ok: true, state: advanced, events: [{ kind: 'next', index: advanced.index }] }
+    const applied = applyCommit(state, micro)
+    const pc = state.pc + 1
+    let next = { ...applied, pc, finished: pc >= state.program.length }
+    if (
+      pc < state.program.length &&
+      taskForPc(state.program, pc) !== taskForPc(state.program, pc - 1)
+    ) {
+      next = startTask(next, taskIndexOf(next))
+    }
+    return { ok: true, state: next, events: [{ kind: 'executed', pc }] }
   },
 
   status(state: A1State) {
-    return state.index >= state.tasks.length ? 'solved' : 'running'
+    return state.finished ? 'solved' : 'running'
   },
 
   view(state: A1State): ViewModel {
+    const micro = state.program[state.pc]
     return {
-      index: state.index,
-      total: state.tasks.length,
-      kind: state.tasks[state.index]?.kind ?? null,
+      pc: state.pc,
+      total: state.program.length,
+      label: micro?.label ?? null,
+      rule: micro?.rule ?? null,
+      results: state.results.length,
       mistakes: state.mistakes,
+      delegated: state.delegated,
     }
   },
 
   reference(state: A1State): readonly A1Op[] {
     const ops: A1Op[] = []
     let cursor = state
-    for (let guard = 0; guard < 128; guard++) {
+    for (let guard = 0; guard < 256; guard++) {
       const next = this.expected(cursor)
       if (next === null) break
       const result = this.step(cursor, next)
@@ -218,6 +373,35 @@ export const a1Field: Machine<A1State, A1Op, A1Event> = {
     }
     return ops
   },
+}
+
+export interface A1Event {
+  readonly kind: 'executed' | 'delegated'
+  readonly pc?: number
+  readonly count?: number
+}
+
+/** 每个任务在 program 中的起始 pc（任务切换点 = pushOut / pushAcc 之后） */
+export function taskBoundaries(program: readonly A1MicroOp[]): readonly number[] {
+  const bounds = [0]
+  for (let i = 0; i < program.length; i++) {
+    const c = program[i]?.commit.kind
+    if (c === 'pushOut' || c === 'pushAcc') bounds.push(i + 1)
+  }
+  return bounds
+}
+
+export function taskForPc(program: readonly A1MicroOp[], pc: number): number {
+  const bounds = taskBoundaries(program)
+  let found = 0
+  for (let i = 0; i < bounds.length; i++) {
+    if ((bounds[i] as number) <= pc) found = i
+  }
+  return found
+}
+
+function taskIndexOf(state: A1State): number {
+  return taskForPc(state.program, state.pc)
 }
 
 export function describe(task: A1Task): string {
@@ -233,6 +417,6 @@ export function describe(task: A1Task): string {
   }
 }
 
-function hex(value: number): string {
+export function hex(value: number): string {
   return value.toString(16).padStart(2, '0')
 }

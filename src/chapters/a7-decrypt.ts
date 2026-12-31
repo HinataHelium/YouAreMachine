@@ -1,18 +1,11 @@
 /**
- * A7 · 解密
+ * A7 · 解密执行单元
  *
- * 真正的问题只有一个：顺序。
- *
- * 加密一轮是  SubBytes → ShiftRows → MixColumns → AddRoundKey。
- * 从 X_r 还原 X_{r-1}，必须把每一层取逆、并且整体倒过来：
+ * 解密不是一道"排列顺序"的谜题，而是机器按固定的逆序执行逆层：
  *   AddRoundKey → InvMixColumns → InvShiftRows → InvSubBytes
  *
- * 这就是本关的顺序谜题。注意 AddRoundKey 是自逆的（异或两次还原），
- * 所以它在解密里还是它自己。
- *
- * 但标准里的 InvCipher 写的是 InvShiftRows → InvSubBytes → AddRoundKey → InvMixColumns，
- * 看起来顺序完全不同，却同样正确 —— 因为它不是从 X_r 出发，而是从 SR(SB(X_r)) 出发，
- * 把上一轮剥剩的两层一起做了。这是"同一组操作、不同的切分点"。
+ * 玩家亲手剥掉最后一轮和第 9 轮的 7 个逆运算层，再显式授权机器代做剩余 8 轮。
+ * 逆层顺序写在规则卡上，是执行规格，不是要猜的答案；判分只认状态字节。
  */
 
 import type { AssistConfig, Machine, Op, StepResult, ViewModel } from '../core/machine'
@@ -36,8 +29,8 @@ export const OP_LABEL: Record<A7OpId, string> = {
   invsub: 'InvSubBytes',
 }
 
-/** 从 X_r 出发的正确解密顺序 */
-export const ORDER_ANSWER: readonly A7OpId[] = ['ark', 'invmix', 'invshift', 'invsub']
+/** 一轮逆运算的执行顺序（机器调度规格，不是问答） */
+export const INVERSE_LAYER_ORDER: readonly A7OpId[] = ['ark', 'invmix', 'invshift', 'invsub']
 
 export interface DecryptStep {
   readonly kind: A7OpId
@@ -67,15 +60,15 @@ export interface A7State {
   readonly ciphertext: readonly number[]
   readonly roundKeys: readonly (readonly number[])[]
   readonly state: readonly number[]
-  readonly order: readonly A7OpId[]
   readonly stepIndex: number
   readonly mistakes: number
   /** 收尾完成 */
   readonly finished: boolean
+  /** 显式授权代做的轮数 */
+  readonly delegated: number
 }
 
 export type A7Op =
-  | { readonly kind: 'order'; readonly op: A7OpId }
   | { readonly kind: 'step'; readonly values: readonly number[] }
   | { readonly kind: 'finish' }
 
@@ -154,57 +147,26 @@ export const a7Decrypt: Machine<A7State, A7Op, A7Event> = {
       ciphertext,
       roundKeys,
       state: ciphertext,
-      order: [],
       stepIndex: 0,
       mistakes: 0,
       finished: false,
+      delegated: 0,
     }
   },
 
   legal(state: A7State): readonly Op[] {
-    if (state.order.length < ORDER_ANSWER.length) return [{ kind: 'order' }]
-    if (state.stepIndex < DECRYPT_STEPS.length) return [{ kind: 'step' }]
-    return [{ kind: 'finish' }]
+    return state.stepIndex < DECRYPT_STEPS.length ? [{ kind: 'step' }] : [{ kind: 'finish' }]
   },
 
   expected(state: A7State): A7Op | null {
-    if (state.order.length < ORDER_ANSWER.length) {
-      return { kind: 'order', op: ORDER_ANSWER[state.order.length] as A7OpId }
-    }
     if (state.stepIndex < DECRYPT_STEPS.length) {
       const step = DECRYPT_STEPS[state.stepIndex] as DecryptStep
       return { kind: 'step', values: [...expectedValues(state, step)] }
     }
-    return { kind: 'finish' }
+    return state.finished ? null : { kind: 'finish' }
   },
 
   step(state: A7State, op: A7Op): StepResult<A7State, A7Event> {
-    // ---- 顺序谜题 ----
-    if (state.order.length < ORDER_ANSWER.length) {
-      if (op.kind !== 'order') {
-        return { ok: false, state, misstep: { kind: 'illegal', message: '先把解密的四步排好' } }
-      }
-      const slot = state.order.length
-      const expected = ORDER_ANSWER[slot] as A7OpId
-      if (op.op !== expected) {
-        return {
-          ok: false,
-          state: { ...state, mistakes: state.mistakes + 1 },
-          misstep: {
-            kind: 'wrong-value',
-            message: hintForSlot(slot, op.op),
-            divergenceAt: slot,
-          },
-        }
-      }
-      return {
-        ok: true,
-        state: { ...state, order: [...state.order, op.op] },
-        events: [],
-      }
-    }
-
-    // ---- 手工解密 ----
     if (state.stepIndex < DECRYPT_STEPS.length) {
       if (op.kind !== 'step') {
         return { ok: false, state, misstep: { kind: 'illegal', message: '现在该做逆运算' } }
@@ -246,14 +208,22 @@ export const a7Decrypt: Machine<A7State, A7Op, A7Event> = {
       }
     }
 
-    // ---- 收尾 ----
     if (op.kind !== 'finish') {
-      return { ok: false, state, misstep: { kind: 'illegal', message: '该收尾了' } }
+      return { ok: false, state, misstep: { kind: 'illegal', message: '该授权代做剩余轮次了' } }
+    }
+    if (state.finished) {
+      return { ok: false, state, misstep: { kind: 'illegal', message: '已经解完了' } }
     }
     const plaintext = completeDecryption(state.state, state.roundKeys)
     return {
       ok: true,
-      state: { ...state, state: plaintext, stepIndex: DECRYPT_STEPS.length, finished: true },
+      state: {
+        ...state,
+        state: plaintext,
+        stepIndex: DECRYPT_STEPS.length,
+        finished: true,
+        delegated: 8,
+      },
       events: [{ kind: 'advanced', state: plaintext }],
     }
   },
@@ -264,10 +234,10 @@ export const a7Decrypt: Machine<A7State, A7Op, A7Event> = {
 
   view(state: A7State): ViewModel {
     return {
-      orderFilled: state.order.length,
       stepIndex: state.stepIndex,
       total: DECRYPT_STEPS.length,
       mistakes: state.mistakes,
+      delegated: state.delegated,
     }
   },
 
@@ -284,21 +254,6 @@ export const a7Decrypt: Machine<A7State, A7Op, A7Event> = {
     }
     return ops
   },
-}
-
-// ---------------------------------------------------------------------------
-
-function hintForSlot(slot: number, got: A7OpId): string {
-  switch (slot) {
-    case 0:
-      return '加密的最后一步是 AddRoundKey，所以解密的第一步必须是它 —— 它自己是自己的逆。'
-    case 1:
-      return '剥掉 AddRoundKey 之后露出来的是 MixColumns，所以下一步是 InvMixColumns。'
-    case 2:
-      return '再往里是 ShiftRows，取逆就是 InvShiftRows。'
-    default:
-      return `最里面是 SubBytes，所以最后一步是 InvSubBytes（不是 ${OP_LABEL[got]}）。`
-  }
 }
 
 function hex(value: number): string {

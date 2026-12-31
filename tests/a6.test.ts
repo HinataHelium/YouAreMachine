@@ -25,11 +25,11 @@ describe('A6 · 十轮', () => {
     expect(state.state).toEqual(state.plaintext)
   })
 
-  it('行程表 41 步，末轮是 sub → shift → choose → ark', () => {
-    expect(A6_SCHEDULE).toHaveLength(41)
-    const tail = A6_SCHEDULE.slice(-4).map((step) => step.phase)
-    expect(tail).toEqual(['sub', 'shift', 'choose', 'ark'])
-    // 前九轮都有列混合
+  it('行程表 40 步，末轮是 sub → shift → ark，没有选择题', () => {
+    expect(A6_SCHEDULE).toHaveLength(40)
+    const tail = A6_SCHEDULE.slice(-3).map((step) => step.phase)
+    expect(tail).toEqual(['sub', 'shift', 'ark'])
+    // 前九轮都有列混合，末轮由调度表直接跳过
     const mixCount = A6_SCHEDULE.filter((step) => step.phase === 'mix').length
     expect(mixCount).toBe(9)
   })
@@ -38,10 +38,10 @@ describe('A6 · 十轮', () => {
     expect(A6_SCHEDULE[0]).toEqual({ round: 0, phase: 'ark' })
   })
 
-  it('自动通关，41 步', () => {
+  it('自动通关，40 步', () => {
     const run = runToEnd(a6Cipher, fresh())
     expect(run.ok).toBe(true)
-    expect(run.ops).toHaveLength(41)
+    expect(run.ops).toHaveLength(40)
   })
 
   it('最终状态与参考实现 encryptBlock 完全一致', () => {
@@ -89,26 +89,12 @@ describe('A6 · 十轮', () => {
     }
   })
 
-  it('末轮选 MixColumns 会被拒绝', () => {
-    let state = fresh()
-    while (A6_SCHEDULE[state.index]?.phase !== 'choose') {
-      const next = a6Cipher.expected(state)
-      if (!next) throw new Error('没走到末轮')
-      const result = a6Cipher.step(state, next)
-      if (!result.ok) throw new Error(result.misstep.message)
-      state = result.state
-    }
-
-    const bad = a6Cipher.step(state, { kind: 'choose', phase: 'mix' })
-    expect(bad.ok).toBe(false)
-    if (!bad.ok) {
-      expect(bad.misstep.message).toContain('末轮没有 MixColumns')
-      expect(bad.state.index).toBe(state.index)
-    }
-
-    const good = a6Cipher.step(state, { kind: 'choose', phase: 'ark' })
-    expect(good.ok).toBe(true)
-    if (good.ok) expect(good.state.index).toBe(state.index + 1)
+  it('末轮不再出现任何选项闸门，调度表直接跳过 MixColumns', () => {
+    const finalRound = A6_SCHEDULE.filter((step) => step.round === 10).map((step) => step.phase)
+    expect(finalRound).toEqual(['sub', 'shift', 'ark'])
+    expect(a6Cipher.legal({ ...fresh(), index: A6_SCHEDULE.length - 1 })).toEqual([
+      { kind: 'layer' },
+    ])
   })
 
   it('ShiftRows 的位移量必须等于行号', () => {

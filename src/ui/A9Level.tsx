@@ -1,282 +1,207 @@
-import { useEffect, useState } from 'react'
-import {
-  type A9State,
-  type A9Task,
-  a9Exam,
-  DIMENSIONS,
-  hex,
-  scoreByDimension,
-} from '../chapters/a9-exam'
+import { useState } from 'react'
+import { A9_SCHEDULE, type A9State, a9Exam, LAYER_LABEL, LAYER_RULE } from '../chapters/a9-exam'
+import { toHex } from '../core/hex'
 import { ASSIST_GUIDED } from '../core/machine'
-import { rconSequence } from '../domains/aes'
-import { PowerTable } from './PowerTable'
-import { SboxTable } from './SboxTable'
+import { Matrix } from './Matrix'
 import { Callout, Progress, Recap, randomSeed } from './shared'
 
-const START_SEED = 'exam-one'
-
-interface Pending {
-  readonly task: A9Task
-  readonly correct: boolean
-}
+const START_SEED = 'blind-run'
+const ROUNDS = [1, 2, 3, 4, 5, 6, 7, 8, 9, 10]
+const LAYERS = ['sub', 'shift', 'mix', 'ark'] as const
 
 export function A9Level({ onExit }: { onExit: () => void }) {
   const [seed, setSeed] = useState(START_SEED)
   const [state, setState] = useState<A9State>(() => a9Exam.init(START_SEED, ASSIST_GUIDED))
   const [text, setText] = useState('')
-  const [pending, setPending] = useState<Pending | null>(null)
+  const [error, setError] = useState<string | null>(null)
 
-  const [startAt, setStartAt] = useState(() => Date.now())
-  const [now, setNow] = useState(() => Date.now())
-  const [endAt, setEndAt] = useState<number | null>(null)
+  const step = A9_SCHEDULE[state.index]
+  const solved = state.finished
+  const round = step?.round ?? 10
+  const layer = step?.layer ?? 'ark'
+  const clean = text
+    .replace(/[^0-9a-fA-F]/g, '')
+    .slice(0, 32)
+    .toLowerCase()
 
-  const task = state.tasks[state.index]
-  const finished = state.finished
-
-  useEffect(() => {
-    if (endAt !== null) return
-    const id = window.setInterval(() => setNow(Date.now()), 250)
-    return () => window.clearInterval(id)
-  }, [endAt])
-
-  useEffect(() => {
-    if (finished && endAt === null) setEndAt(Date.now())
-  }, [finished, endAt])
-
-  const elapsed = ((endAt ?? now) - startAt) / 1000
-
-  function submit(op: Parameters<typeof a9Exam.step>[1]) {
-    if (!task) return
+  function run(op: Parameters<typeof a9Exam.step>[1]) {
     const result = a9Exam.step(state, op)
-    if (!result.ok) return
-    const graded = result.events[0]
     setState(result.state)
-    setPending({ task, correct: graded?.correct ?? false })
+    if (!result.ok) {
+      setError(result.misstep.message)
+      return
+    }
+    setError(null)
+    setText('')
+  }
+
+  function delegateRest() {
+    const result = a9Exam.step(state, { kind: 'delegateRest' })
+    if (!result.ok) {
+      setError(result.misstep.message)
+      return
+    }
+    setState(result.state)
+    setError(null)
     setText('')
   }
 
   function startWith(nextSeed: string) {
     setSeed(nextSeed)
     setState(a9Exam.init(nextSeed, ASSIST_GUIDED))
-    setPending(null)
     setText('')
-    setStartAt(Date.now())
-    setNow(Date.now())
-    setEndAt(null)
+    setError(null)
   }
-
-  const correct = state.results.filter(Boolean).length
 
   return (
     <section className="level">
       <header className="level-head">
         <div>
           <p className="eyebrow">AES · A9</p>
-          <h2>考试</h2>
+          <h2>无提示全加密机</h2>
           <p className="hint">
-            八道题，六个维度，全部要真算。不给蓝图、不高亮答案 —— 但参考资料可以查。
+            完整 AES-128 加密，40 层全部由你逐字节写出 16
+            字节输出。没有高亮格、没有提示值、没有选项。
           </p>
         </div>
         <div className="level-head-right">
-          <Progress done={state.index} total={state.tasks.length} />
-          <div className="btn-row">
-            <span className="timer">{elapsed.toFixed(1)}s</span>
-            <button type="button" className="btn btn-ghost" onClick={onExit}>
-              返回
-            </button>
-          </div>
+          <Progress done={state.index} total={A9_SCHEDULE.length} />
+          <button type="button" className="btn btn-ghost" onClick={onExit}>
+            返回
+          </button>
         </div>
       </header>
 
-      {pending ? (
-        <div className="task-card">
-          <div className="task-head">
-            <span className="task-index">
-              {DIMENSIONS[pending.task.dimension].label} · 第 {state.index} 题
+      <div className="round-strip">
+        {ROUNDS.map((value) => {
+          const status = solved || value < round ? 'is-done' : value === round ? 'is-current' : ''
+          return (
+            <span key={value} className={`round-dot ${status}`} title={`第 ${value} 轮`}>
+              {value}
             </span>
-            <h3>{pending.task.prompt}</h3>
-          </div>
-          {pending.task.inputs ? <InputBytes bytes={pending.task.inputs} /> : null}
+          )
+        })}
+      </div>
 
-          <Callout
-            tone={pending.correct ? 'ok' : 'error'}
-            title={pending.correct ? '答对' : '答错'}
+      <div className="phase-chips">
+        {LAYERS.map((item) => (
+          <span
+            key={item}
+            className={`phase-chip${layer === item && !solved ? ' is-active' : ''}${round === 10 && item === 'mix' ? ' is-skipped' : ''}`}
           >
-            正确答案：
-            <code>
-              {pending.task.kind === 'byte'
-                ? `0x${hex(pending.task.answer)}`
-                : (pending.task.options?.[pending.task.answer] ?? '')}
-            </code>
-            <br />
-            {pending.task.explain}
-          </Callout>
+            {LAYER_LABEL[item]}
+            {round === 10 && item === 'mix' ? ' · 末轮没有' : ''}
+          </span>
+        ))}
+      </div>
 
-          <div className="op-row">
-            <button type="button" className="btn btn-primary" onClick={() => setPending(null)}>
-              {finished ? '看成绩' : '下一题'}
-            </button>
-          </div>
+      {error ? <Callout tone="error">{error}</Callout> : null}
+
+      <div className="level-body">
+        <div className="stage">
+          <Matrix
+            cells={state.state}
+            caption={solved ? '密文' : `当前状态 · 第 ${state.index + 1} 层`}
+          />
         </div>
-      ) : null}
 
-      {!pending && task ? (
-        <div className="task-card">
-          <div className="task-head">
-            <span className="task-index">
-              {DIMENSIONS[task.dimension].label} · 第 {state.index + 1} / {state.tasks.length} 题
-            </span>
-            <h3>{task.prompt}</h3>
-          </div>
+        <aside className="op-panel">
+          <h3>{solved ? '完成' : `${LAYER_LABEL[layer]} · 第 ${round} 轮`}</h3>
 
-          {task.inputs ? <InputBytes bytes={task.inputs} /> : null}
+          {solved ? <p className="hint">整块加密完成。明文、密钥、密文在下面。</p> : null}
 
-          {task.kind === 'byte' ? (
-            <div className="word-input">
-              <label className="hex-field">
-                <span>答案（1 字节）</span>
-                <input
-                  className="hex-input"
-                  value={text}
-                  placeholder="00"
-                  spellCheck={false}
-                  inputMode="text"
-                  onChange={(event) =>
-                    setText(
-                      event.target.value
-                        .replace(/[^0-9a-fA-F]/g, '')
-                        .slice(0, 2)
-                        .toLowerCase(),
-                    )
-                  }
-                  onKeyDown={(event) => {
-                    if (event.key === 'Enter' && text.length === 2) {
-                      submit({ kind: 'byte', value: Number.parseInt(text, 16) })
-                    }
-                  }}
-                />
-              </label>
-              <button
-                type="button"
-                className="btn btn-primary"
-                disabled={text.length !== 2}
-                onClick={() => submit({ kind: 'byte', value: Number.parseInt(text, 16) })}
-              >
-                交卷
-              </button>
-            </div>
-          ) : (
-            <div className="op-row">
-              {task.options?.map((option, index) => (
+          {!solved ? (
+            <>
+              <p className="hint">{LAYER_RULE[layer]}</p>
+              <div className="word-input">
+                <label className="hex-field">
+                  <span>16 个输出字节（32 位十六进制）</span>
+                  <input
+                    className="hex-input hex-input-wide"
+                    value={clean}
+                    placeholder="00000000000000000000000000000000"
+                    spellCheck={false}
+                    inputMode="text"
+                    onChange={(event) => setText(event.target.value)}
+                    onKeyDown={(event) => {
+                      if (event.key === 'Enter' && clean.length === 32)
+                        run({ kind: 'layer', values: parseBytes(clean) })
+                    }}
+                  />
+                </label>
+                <span className="word-preview">
+                  {clean.length === 32
+                    ? (clean.match(/../g) ?? []).join(' ')
+                    : `已输入 ${clean.length} / 32 位十六进制`}
+                </span>
                 <button
-                  key={option}
                   type="button"
-                  className="btn"
-                  onClick={() => submit({ kind: 'option', index })}
+                  className="btn btn-primary"
+                  onClick={() => run({ kind: 'layer', values: parseBytes(clean) })}
+                  disabled={clean.length !== 32}
                 >
-                  {option}
+                  写入状态
                 </button>
-              ))}
-            </div>
-          )}
-        </div>
+              </div>
+              <div className="op-row">
+                <button type="button" className="btn btn-ghost" onClick={delegateRest}>
+                  授权机器代做剩余 {A9_SCHEDULE.length - state.index} 层
+                </button>
+              </div>
+            </>
+          ) : null}
+        </aside>
+      </div>
+
+      {solved ? (
+        <section className="word-table">
+          <div className="reveal-head">
+            <h3>结果</h3>
+            <p className="hint">明文、密钥、密文三件套，可以拿去和 FIPS-197 的向量对照。</p>
+          </div>
+          <div className="round-keys">
+            <KeyedRow label="明文" value={toHex(state.plaintext)} />
+            <KeyedRow label="密钥" value={toHex(state.key)} />
+            <KeyedRow label="密文" value={toHex(state.state)} highlight />
+          </div>
+        </section>
       ) : null}
 
-      {!pending && finished ? (
-        <ExamReport state={state} elapsed={elapsed} correct={correct} />
-      ) : null}
-
-      {!pending && finished ? (
+      {solved ? (
         <Recap
           rows={[
-            { label: '得分', value: `${correct} / ${state.tasks.length}` },
-            { label: '用时', value: `${elapsed.toFixed(1)} 秒` },
+            { label: '亲手执行', value: `${state.index} 层` },
+            { label: '机器代做', value: `${state.delegated} 层` },
+            { label: '错误次数', value: String(state.mistakes) },
             { label: 'seed', value: seed },
           ]}
           onReplay={() => startWith(seed)}
           onNew={() => startWith(randomSeed())}
         />
       ) : null}
-
-      <details className="planned" open={false}>
-        <summary>参考资料（考场可查：S-box、3^k 表、Rcon）</summary>
-        <div className="planned-body">
-          <SboxTable />
-          <PowerTable />
-          <p className="hint">
-            Rcon 序列：
-            {rconSequence(10)
-              .map((value) => hex(value))
-              .join(' ')}
-          </p>
-        </div>
-      </details>
     </section>
   )
 }
 
-function InputBytes({ bytes }: { bytes: readonly number[] }) {
+function KeyedRow({
+  label,
+  value,
+  highlight,
+}: {
+  label: string
+  value: string
+  highlight?: boolean
+}) {
   return (
-    <div className="xor-row">
-      {[0, 1, 2, 3].map((index) => {
-        const byte = bytes[index]
-        if (byte === undefined) return null
-        return (
-          <div key={`byte-${index}`} className="byte-chunk">
-            <span className="byte-chunk-label">a{index}</span>
-            <code>0x{hex(byte)}</code>
-          </div>
-        )
-      })}
+    <div className={highlight ? 'round-key-row is-key' : 'round-key-row'}>
+      <span className="rk-label">{label}</span>
+      <code className="rk-word">{value}</code>
     </div>
   )
 }
 
-function ExamReport({
-  state,
-  elapsed,
-  correct,
-}: {
-  state: A9State
-  elapsed: number
-  correct: number
-}) {
-  const scores = scoreByDimension(state)
-  const weak = scores.filter((entry) => entry.correct < entry.total)
-
-  return (
-    <section className="word-table">
-      <div className="reveal-head">
-        <h3>成绩单</h3>
-        <p className="hint">
-          {correct} / {state.tasks.length} 题正确 · 用时 {elapsed.toFixed(1)} 秒
-        </p>
-      </div>
-
-      <div className="round-keys">
-        {scores.map((entry) => (
-          <div key={entry.dimension} className="round-key-row">
-            <span className="rk-label">{DIMENSIONS[entry.dimension].label}</span>
-            <code className="rk-word">
-              {entry.correct} / {entry.total}
-            </code>
-            <span className="hint">
-              {entry.correct === entry.total ? '✓' : `重看 ${DIMENSIONS[entry.dimension].review}`}
-            </span>
-          </div>
-        ))}
-      </div>
-
-      {weak.length > 0 ? (
-        <Callout tone="error" title="建议">
-          这些维度没过：{weak.map((entry) => DIMENSIONS[entry.dimension].label).join('、')}。
-          按上面的提示回去重看对应关卡，再换一套题来。
-        </Callout>
-      ) : (
-        <Callout tone="ok" title="满分">
-          六个维度全过。AES 这一章可以毕业了 —— 去玩 ChaCha20 吧。
-        </Callout>
-      )}
-    </section>
+function parseBytes(clean: string): number[] {
+  return [0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15].map((index) =>
+    Number.parseInt(clean.slice(index * 2, index * 2 + 2), 16),
   )
 }

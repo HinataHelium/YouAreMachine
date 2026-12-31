@@ -122,9 +122,9 @@ export const LEVELS: readonly LevelEntry[] = [
     id: 'a9',
     board: 'crypto',
     code: 'A9',
-    title: '考试',
-    tagline: '八道题 · 六个维度 · 按维度给分',
-    minutes: 12,
+    title: '无提示全加密机',
+    tagline: '40 层逐字节执行 · 无提示 · 代做记账',
+    minutes: 25,
     ready: true,
   },
 

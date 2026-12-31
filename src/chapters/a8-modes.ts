@@ -1,20 +1,17 @@
 /**
- * A8 · 分组模式
+ * A8 · 分组模式执行台
  *
- * 先手动，再提问。
+ * 分组密码只会加密 16 字节。三种模式的差别全在 AES 外面：
+ *   ECB  明文 ──────────────▶ [AES] ──▶ 密文
+ *   CBC  明文 ⊕ 上一块密文 ──▶ [AES] ──▶ 密文
+ *   CTR  明文 ⊕ 密钥流 ────────────────▶ 密文
  *
- * 关键认识：AES 只会加密 16 字节，三种模式的差别**全在 AES 外面**：
- *   ECB  明文 ──────────────▶ [AES] ──▶ 密文          外面什么都不做
- *   CBC  明文 ⊕ 上一块密文 ──▶ [AES] ──▶ 密文          入口加一个异或
- *   CTR  明文 ⊕ 密钥流 ─────────────────▶ 密文          出口加一个异或
+ * 玩家亲手做这一层"外面"的所有机械工作：
+ *   1. 三种模式各手动接 3 个块（4 字节抽查）并补齐整图；
+ *   2. 同一 nonce 双消息 CTR：逐字节算 C1 ⊕ C2，摊出 C1 ⊕ C2 = P1 ⊕ P2；
+ *   3. 翻转明文第 0 块一个比特：逐块比对前后密文，摊出只有第 0 块变化。
  *
- * 所以玩家手动做的，正好就是这一层"外面"：
- *   ECB  确认（这里什么也没发生）
- *   CBC  算出送进 AES 的输入（明文 ⊕ 上一块密文）
- *   CTR  算出输出的密文（明文 ⊕ E(nonce‖计数)）
- *
- * 每种模式手动接 3 个块，其中前两块在图上完全相同 ——
- * 于是 ECB 下会立刻看到两块密文一模一样，而 CBC 下不会。
+ * 没有问答题：结论由机器跑出来、由玩家逐项核对，记在状态账本里。
  */
 
 import type { AssistConfig, Machine, Op, StepResult, ViewModel } from '../core/machine'
@@ -49,63 +46,26 @@ export interface A8RevealStep {
   readonly kind: 'reveal'
   readonly mode: A8Mode
 }
-export interface A8QuestionStep {
-  readonly kind: 'question'
+export interface A8XorStep {
+  readonly kind: 'xor'
   readonly index: number
 }
-export type A8Step = A8BlockStep | A8RevealStep | A8QuestionStep
-
-export interface A8Question {
-  readonly id: string
-  readonly question: string
-  readonly options: readonly string[]
-  readonly answer: number
-  readonly explain: string
+export interface A8DiffStep {
+  readonly kind: 'diff'
+  readonly index: number
 }
+export type A8Step = A8BlockStep | A8RevealStep | A8XorStep | A8DiffStep
 
-export const QUESTIONS: readonly A8Question[] = [
-  {
-    id: 'ecb',
-    question: '这张图用 ECB 加密后，还能从密文看出圆在哪儿吗？',
-    options: ['能 —— 结构会原样泄漏', '不能 —— 密文是噪声'],
-    answer: 0,
-    explain:
-      '相同的明文块一定得到相同的密文块。图里大片纯色背景、加上上下对称的圆，本来就有很多重复块；ECB 把它们一一原样映射过去，等于把图的形状印在密文上。',
-  },
-  {
-    id: 'cbc',
-    question: '同样的图，换成 CBC，还能看出圆的位置吗？',
-    options: ['能', '不能'],
-    answer: 1,
-    explain:
-      'CBC 先把明文块和上一块的密文异或，再送进 AES。于是相同的明文块在不同的位置得到不同的输入，重复结构被彻底打散。代价是三件事：必须串行、需要 IV、需要填充。',
-  },
-  {
-    id: 'ctr',
-    question: 'CTR 下，只改动明文第 0 块的一个比特，会有多少个密文块发生变化？',
-    options: ['1 块', '全部 16 块', '0 块'],
-    answer: 0,
-    explain:
-      'CTR 的密文 = 明文 ⊕ 密钥流，逐位异或。改明文的一个比特只改对应密文的一个比特，其余 15 块纹丝不动。好处是可并行、可随机访问、无需填充；坏处是它没有扩散，而且一旦 nonce 重用就全完了 —— 下一问。',
-  },
-  {
-    id: 'nonce',
-    question: '用同一个 nonce 加密两条不同的消息，把两个密文异或，会得到什么？',
-    options: ['一团随机噪声', '两条明文的异或', '全零'],
-    answer: 1,
-    explain:
-      'C1 = P1 ⊕ KS，C2 = P2 ⊕ KS，所以 C1 ⊕ C2 = P1 ⊕ P2 —— 密钥流被整个消掉。这不是"削弱"，是直接给出明文之间的关系。CTR（以及所有流密码）的 nonce 绝对不能重复。',
-  },
-]
+export const BYTE_SLOTS = [0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15] as const
 
 export function buildSchedule(): A8Step[] {
   const steps: A8Step[] = []
-  MODES.forEach((mode, index) => {
+  for (const mode of MODES) {
     for (const block of MANUAL_BLOCKS) steps.push({ kind: 'block', mode, block })
     steps.push({ kind: 'reveal', mode })
-    steps.push({ kind: 'question', index })
-  })
-  steps.push({ kind: 'question', index: QUESTIONS.length - 1 })
+  }
+  for (const index of BYTE_SLOTS) steps.push({ kind: 'xor', index })
+  for (const index of BYTE_SLOTS) steps.push({ kind: 'diff', index })
   return steps
 }
 
@@ -119,12 +79,23 @@ export interface A8State {
   readonly index: number
   readonly mistakes: number
   readonly finished: boolean
+  /** nonce 重用实验：同 nonce 下的第二条明文 */
+  readonly otherImage: readonly number[]
+  readonly c1: readonly number[]
+  readonly c2: readonly number[]
+  /** 玩家逐字节算出的 C1 ⊕ C2（第 0 块） */
+  readonly xorResult: readonly number[]
+  /** 翻转明文第 0 块最高位后的 CTR 密文 */
+  readonly flippedCipher: readonly number[]
+  /** 玩家逐块核对出的首个差异字节下标，-1 表示无差异 */
+  readonly diffIndices: readonly number[]
 }
 
 export type A8Op =
   | { readonly kind: 'block'; readonly values: readonly number[] }
   | { readonly kind: 'reveal' }
-  | { readonly kind: 'question'; readonly choice: number }
+  | { readonly kind: 'xor'; readonly value: number }
+  | { readonly kind: 'diff'; readonly byte: number }
 
 export type A8Event = { readonly kind: 'advanced'; readonly index: number }
 
@@ -206,6 +177,20 @@ export function expectedValues(state: A8State, step: A8BlockStep): number[] {
   return SPOT_BYTES.map((at) => (plain[at] as number) ^ (keystream[at] as number))
 }
 
+/** nonce 重用实验第 index 字节的期望值 = C1[index] ⊕ C2[index] = P1[index] ⊕ P2[index] */
+export function expectedXor(state: A8State, index: number): number {
+  return (state.c1[index] as number) ^ (state.c2[index] as number)
+}
+
+/** CTR 明文第 0 块第 0 字节翻转最高位后，某块的首个差异字节下标（-1 表示无差异） */
+export function expectedDiffAt(state: A8State, block: number): number {
+  const before = encryptCtr(state.image, state.key, state.nonce)
+  for (let i = 0; i < BLOCK_SIZE; i++) {
+    if (before[block * BLOCK_SIZE + i] !== state.flippedCipher[block * BLOCK_SIZE + i]) return i
+  }
+  return -1
+}
+
 // ---------------------------------------------------------------------------
 // 工具
 // ---------------------------------------------------------------------------
@@ -269,31 +254,60 @@ export const a8Modes: Machine<A8State, A8Op, A8Event> = {
 
   init(seed: string, _assist: AssistConfig): A8State {
     const rng = new Rng(`a8:${seed}`)
+    const key = Array.from(rng.bytes(16))
+    const image = buildImage(seed)
+    const iv = Array.from(rng.bytes(16))
+    const nonce = Array.from(rng.bytes(12))
+    const otherImage = [...image.slice(16), ...image.slice(0, 16)]
+    const c1 = encryptCtr(image, key, nonce)
+    const c2 = encryptCtr(otherImage, key, nonce)
+    const flipped = [...image]
+    flipped[0] = (flipped[0] as number) ^ 0x80
     return {
-      key: Array.from(rng.bytes(16)),
-      image: buildImage(seed),
-      iv: Array.from(rng.bytes(16)),
-      nonce: Array.from(rng.bytes(12)),
+      key,
+      image,
+      iv,
+      nonce,
       index: 0,
       mistakes: 0,
       finished: false,
+      otherImage,
+      c1,
+      c2,
+      xorResult: [],
+      flippedCipher: encryptCtr(flipped, key, nonce),
+      diffIndices: [],
     }
   },
 
   legal(state: A8State): readonly Op[] {
     const step = A8_SCHEDULE[state.index]
     if (!step) return []
-    if (step.kind === 'block') return [{ kind: 'block' }]
-    if (step.kind === 'reveal') return [{ kind: 'reveal' }]
-    return [{ kind: 'question' }]
+    switch (step.kind) {
+      case 'block':
+        return [{ kind: 'block' }]
+      case 'reveal':
+        return [{ kind: 'reveal' }]
+      case 'xor':
+        return [{ kind: 'xor' }]
+      case 'diff':
+        return [{ kind: 'diff' }]
+    }
   },
 
   expected(state: A8State): A8Op | null {
     const step = A8_SCHEDULE[state.index]
     if (!step) return null
-    if (step.kind === 'block') return { kind: 'block', values: expectedValues(state, step) }
-    if (step.kind === 'reveal') return { kind: 'reveal' }
-    return { kind: 'question', choice: (QUESTIONS[step.index] as A8Question).answer }
+    switch (step.kind) {
+      case 'block':
+        return { kind: 'block', values: expectedValues(state, step) }
+      case 'reveal':
+        return { kind: 'reveal' }
+      case 'xor':
+        return { kind: 'xor', value: expectedXor(state, step.index) }
+      case 'diff':
+        return { kind: 'diff', byte: expectedDiffAt(state, step.index) }
+    }
   },
 
   step(state: A8State, op: A8Op): StepResult<A8State, A8Event> {
@@ -339,22 +353,45 @@ export const a8Modes: Machine<A8State, A8Op, A8Event> = {
       return advance(state)
     }
 
-    if (op.kind !== 'question') {
-      return { ok: false, state, misstep: { kind: 'illegal', message: '先回答问题' } }
+    if (step.kind === 'xor') {
+      if (op.kind !== 'xor') {
+        return { ok: false, state, misstep: { kind: 'illegal', message: '现在该做逐字节异或' } }
+      }
+      const want = expectedXor(state, step.index)
+      if (!Number.isInteger(op.value) || op.value < 0 || op.value > 255 || op.value !== want) {
+        return {
+          ok: false,
+          state: { ...state, mistakes: state.mistakes + 1 },
+          misstep: {
+            kind: 'wrong-value',
+            message: `第 ${step.index} 字节：0x${hex(state.c1[step.index] as number)} ⊕ 0x${hex(state.c2[step.index] as number)} 应为 0x${hex(want)}`,
+            divergenceAt: state.index,
+          },
+        }
+      }
+      return advance({ ...state, xorResult: [...state.xorResult, op.value] })
     }
-    const question = QUESTIONS[step.index] as A8Question
-    if (op.choice !== question.answer) {
+
+    if (op.kind !== 'diff') {
+      return {
+        ok: false,
+        state,
+        misstep: { kind: 'illegal', message: '现在该定位这一块的首个差异字节' },
+      }
+    }
+    const want = expectedDiffAt(state, step.index)
+    if (op.byte !== want) {
       return {
         ok: false,
         state: { ...state, mistakes: state.mistakes + 1 },
         misstep: {
           kind: 'wrong-value',
-          message: '再想想 —— 跑过的三个实验里就能看出来。',
+          message: `第 ${step.index} 块首个差异字节是 ${want === -1 ? '无（-1）' : want}，请逐字节比对前后密文`,
           divergenceAt: state.index,
         },
       }
     }
-    return advance(state)
+    return advance({ ...state, diffIndices: [...state.diffIndices, op.byte] })
   },
 
   status(state: A8State) {
@@ -368,6 +405,7 @@ export const a8Modes: Machine<A8State, A8Op, A8Event> = {
       total: A8_SCHEDULE.length,
       kind: step?.kind ?? null,
       mistakes: state.mistakes,
+      delegated: 0,
     }
   },
 

@@ -1,12 +1,11 @@
 import { useState } from 'react'
 import {
   A7_SPOT,
-  type A7OpId,
   a7Decrypt,
   DECRYPT_STEPS,
   type DecryptStep,
+  INVERSE_LAYER_ORDER,
   OP_LABEL,
-  ORDER_ANSWER,
 } from '../chapters/a7-decrypt'
 import { toHex } from '../core/hex'
 import { ASSIST_GUIDED } from '../core/machine'
@@ -16,8 +15,6 @@ import { Callout, Progress, Recap, randomSeed } from './shared'
 
 const START_SEED = 'undo-one'
 const SLOTS = [0, 1, 2, 3]
-const ENCRYPT_ORDER = ['SubBytes', 'ShiftRows', 'MixColumns', 'AddRoundKey']
-const PALETTE: readonly A7OpId[] = ['invsub', 'invshift', 'invmix', 'ark']
 const INV_MIX_ROWS = [
   [0x0e, 0x0b, 0x0d, 0x09],
   [0x09, 0x0e, 0x0b, 0x0d],
@@ -27,8 +24,8 @@ const INV_MIX_ROWS = [
 
 const STEP_HINT: Record<string, string> = {
   ark: 'AddRoundKey 是自逆的：再异或一次同样的轮密钥就还原了。',
-  invshift: '第 r 行在加密时左移了 r 字节，解密就右移 r 字节。这一步没有取值，确认即可。',
-  invsub: '在 S-box 表里找「值等于输入」的那一格，读它的行和列 —— 那就是逆 S-box 的答案。',
+  invshift: '第 r 行在加密时左移了 r 字节，解密就右移 r 字节。这一步没有取值，执行即可。',
+  invsub: '在逆 S-box 表里找「值等于输入」的那一格，读它的行和列 —— 那就是解密输出。',
   invmix: '逆列混合乘的是 [0e 0b 0d 09; 09 0e 0b 0d; 0d 09 0e 0b; 0b 0d 09 0e]。',
 }
 
@@ -38,7 +35,6 @@ export function A7Level({ onExit }: { onExit: () => void }) {
   const [text, setText] = useState('')
   const [error, setError] = useState<string | null>(null)
 
-  const orderDone = state.order.length === ORDER_ANSWER.length
   const step: DecryptStep | undefined = DECRYPT_STEPS[state.stepIndex]
   const solved = state.finished
   const parsed = parseQuad(text)
@@ -66,152 +62,109 @@ export function A7Level({ onExit }: { onExit: () => void }) {
       <header className="level-head">
         <div>
           <p className="eyebrow">AES · A7</p>
-          <h2>解密</h2>
-          <p className="hint">不是"把加密倒着播一遍"这么简单 —— 要先想清楚每一层被谁包着。</p>
+          <h2>解密执行单元</h2>
+          <p className="hint">
+            按固定的逆序逐层剥开密文：亲手做最后一轮和第 9 轮，再授权代做剩余 8 轮。
+          </p>
         </div>
         <div className="level-head-right">
-          <Progress
-            done={state.order.length + state.stepIndex}
-            total={ORDER_ANSWER.length + DECRYPT_STEPS.length}
-          />
+          <Progress done={state.stepIndex} total={DECRYPT_STEPS.length + 1} />
           <button type="button" className="btn btn-ghost" onClick={onExit}>
             返回
           </button>
         </div>
       </header>
 
+      <div className="phase-chips">
+        {INVERSE_LAYER_ORDER.map((id, index) => (
+          <span key={id} className="phase-chip">
+            {index > 0 ? '→ ' : ''}
+            {OP_LABEL[id]}
+          </span>
+        ))}
+      </div>
+
       {error ? <Callout tone="error">{error}</Callout> : null}
 
-      {!orderDone ? (
-        <div className="task-card">
-          <div className="task-head">
-            <span className="task-index">第一步 · 排出解密顺序</span>
-            <h3>从 X_r 还原 X_{'{r-1}'}，四步该怎么排？</h3>
-          </div>
-          <div className="task-why">
-            <span className="layer-chip">第 6 层 · 轮函数</span>
-            <p>
-              加密一轮是下面这四层，一层包着一层。解密要从最外面那层开始剥， 每剥一层都要取逆 ——
-              所以顺序整体倒过来。
-            </p>
-          </div>
-
-          <div className="order-row">
-            {ENCRYPT_ORDER.map((name, index) => (
-              <span key={name} className="order-chip">
-                {index > 0 ? <span className="order-arrow">→</span> : null}
-                {name}
-              </span>
-            ))}
-          </div>
-
-          <div className="order-row">
-            {SLOTS.map((slot) => {
-              const filled = state.order[slot]
-              return (
-                <span key={slot} className={filled ? 'order-slot is-filled' : 'order-slot'}>
-                  {filled ? OP_LABEL[filled] : '？'}
-                </span>
-              )
-            })}
-          </div>
-
-          <div className="order-palette">
-            {PALETTE.map((id) => (
-              <button
-                key={id}
-                type="button"
-                className="btn"
-                onClick={() => run({ kind: 'order', op: id })}
-              >
-                {OP_LABEL[id]}
-              </button>
-            ))}
-          </div>
-        </div>
-      ) : null}
-
-      {orderDone ? (
-        <div className="level-body">
-          <div className="stage">
+      <div className="level-body">
+        <div className="stage">
+          <Matrix
+            cells={state.state}
+            caption={solved ? '明文' : `当前状态 · 解密第 ${state.stepIndex + 1} 步`}
+            marked={
+              step && step.kind !== 'invshift' ? (A7_SPOT[step.kind] as readonly number[]) : []
+            }
+          />
+          {step?.kind === 'ark' ? (
             <Matrix
-              cells={state.state}
-              caption={solved ? '明文' : `当前状态 · 解密第 ${state.stepIndex + 1} 步`}
-              marked={
-                step && step.kind !== 'invshift' ? (A7_SPOT[step.kind] as readonly number[]) : []
-              }
+              cells={state.roundKeys[step.round] ?? []}
+              caption={`轮密钥 ${step.round}`}
+              compact
+              accent
             />
-            {step?.kind === 'ark' ? (
-              <Matrix
-                cells={state.roundKeys[step.round] ?? []}
-                caption={`轮密钥 ${step.round}`}
-                compact
-                accent
-              />
-            ) : null}
-          </div>
+          ) : null}
+        </div>
 
-          <aside className="op-panel">
-            <h3>{solved ? '完成' : step ? OP_LABEL[step.kind] : '收尾'}</h3>
+        <aside className="op-panel">
+          <h3>{solved ? '完成' : step ? OP_LABEL[step.kind] : '收尾'}</h3>
 
-            {solved ? <p className="hint">明文回来了。三件套在下面。</p> : null}
+          {solved ? <p className="hint">明文回来了。三件套在下面。</p> : null}
 
-            {!solved && step ? (
-              <>
-                <p className="hint">{STEP_HINT[step.kind]}</p>
-                {step.kind === 'invshift' ? (
-                  <div className="op-row">
-                    <button
-                      type="button"
-                      className="btn btn-primary"
-                      onClick={() => run({ kind: 'step', values: [] })}
-                    >
-                      执行 InvShiftRows
-                    </button>
-                  </div>
-                ) : (
-                  <>
-                    <SpotGrid
-                      state={state.state}
-                      kind={step.kind}
-                      roundKey={state.roundKeys[step.round] ?? []}
-                    />
-                    <QuadInput
-                      label="4 个结果"
-                      value={text}
-                      onChange={setText}
-                      onSubmit={() => {
-                        if (!parsed) return
-                        run({ kind: 'step', values: parsed })
-                      }}
-                      ready={parsed !== null}
-                    />
-                  </>
-                )}
-              </>
-            ) : null}
-
-            {!solved && !step ? (
-              <>
-                <p className="hint">
-                  剩下的 8 轮用同一条规则剥完。按下它，等于授权机器代做，复盘里会记一笔。
-                </p>
+          {!solved && step ? (
+            <>
+              <p className="hint">{STEP_HINT[step.kind]}</p>
+              {step.kind === 'invshift' ? (
                 <div className="op-row">
                   <button
                     type="button"
                     className="btn btn-primary"
-                    onClick={() => run({ kind: 'finish' })}
+                    onClick={() => run({ kind: 'step', values: [] })}
                   >
-                    解完剩余 8 轮
+                    执行 InvShiftRows
                   </button>
                 </div>
-              </>
-            ) : null}
-          </aside>
-        </div>
-      ) : null}
+              ) : (
+                <>
+                  <SpotGrid
+                    state={state.state}
+                    kind={step.kind}
+                    roundKey={state.roundKeys[step.round] ?? []}
+                  />
+                  <QuadInput
+                    label="4 个结果"
+                    value={text}
+                    onChange={setText}
+                    onSubmit={() => {
+                      if (!parsed) return
+                      run({ kind: 'step', values: parsed })
+                    }}
+                    ready={parsed !== null}
+                  />
+                </>
+              )}
+            </>
+          ) : null}
 
-      {orderDone && step?.kind === 'invsub' ? <SboxTable /> : null}
+          {!solved && !step ? (
+            <>
+              <p className="hint">
+                剩下的 8 轮用同一条规则剥完。按下它，等于授权机器代做，复盘里会记一笔。
+              </p>
+              <div className="op-row">
+                <button
+                  type="button"
+                  className="btn btn-primary"
+                  onClick={() => run({ kind: 'finish' })}
+                >
+                  解完剩余 8 轮
+                </button>
+              </div>
+            </>
+          ) : null}
+        </aside>
+      </div>
+
+      {step?.kind === 'invsub' ? <SboxTable /> : null}
 
       {solved ? (
         <section className="word-table">
@@ -232,7 +185,7 @@ export function A7Level({ onExit }: { onExit: () => void }) {
         <Recap
           rows={[
             { label: '手工解密', value: '最后一轮 + 第 9 轮' },
-            { label: '机器代做', value: '剩余 8 轮' },
+            { label: '机器代做', value: '8 轮' },
             { label: '错误次数', value: String(state.mistakes) },
             { label: 'seed', value: seed },
           ]}
@@ -367,7 +320,7 @@ function WhyPanel() {
     <div className="level-body">
       <div className="side">
         <div className="side-block">
-          <h3>顺序为什么必须反过来</h3>
+          <h3>逆层顺序为什么是执行规格</h3>
           <details open>
             <summary>1 · 每一层都被上一层包着</summary>
             <p>

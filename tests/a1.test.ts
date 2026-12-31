@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest'
-import { type A1State, a1Field, MUL_ROUNDS } from '../src/chapters/a1-field'
+import { type A1State, a1Field, EXP3, LOG3, MUL_ROUNDS } from '../src/chapters/a1-field'
 import { ASSIST_GUIDED, firstDivergence, runToEnd } from '../src/core/machine'
-import { mul } from '../src/domains/aes/gf'
+import { inv, mul, xtime } from '../src/domains/aes/gf'
 
 const SEED = 'lab'
 
@@ -9,124 +9,105 @@ function fresh(): A1State {
   return a1Field.init(SEED, ASSIST_GUIDED)
 }
 
-describe('A1 · GF(2⁸) 实验室', () => {
-  it('seed 决定题目', () => {
-    expect(a1Field.init(SEED, ASSIST_GUIDED)).toEqual(a1Field.init(SEED, ASSIST_GUIDED))
-    expect(a1Field.init('other', ASSIST_GUIDED).tasks).not.toEqual(
-      a1Field.init(SEED, ASSIST_GUIDED).tasks,
-    )
+describe('A1 · GF(2⁸) 逐位运算单元', () => {
+  it('seed 决定题目与微操作程序', () => {
+    expect(a1Field.init(SEED, ASSIST_GUIDED)).toEqual(fresh())
+    expect(a1Field.init('other', ASSIST_GUIDED).tasks).not.toEqual(fresh().tasks)
   })
 
   it('题目构成：2 加法 + 2 乘 x + 1 乘法 + 1 求逆', () => {
-    const kinds = fresh().tasks.map((task) => task.kind)
-    expect(kinds).toEqual(['sum', 'sum', 'xtime', 'xtime', 'mul', 'inv'])
+    expect(fresh().tasks.map((task) => task.kind)).toEqual([
+      'sum',
+      'sum',
+      'xtime',
+      'xtime',
+      'mul',
+      'inv',
+    ])
   })
 
-  it('自动通关，共 1+1+1+1+8+1 = 13 步', () => {
+  it('微操作程序：2×(8+1) + 2×(2+1) + (16+1) + (3+1) = 39 步', () => {
+    expect(fresh().program).toHaveLength(2 * 9 + 2 * 3 + 17 + 4)
+    expect(MUL_ROUNDS).toBe(8)
+    expect(EXP3).toHaveLength(255)
+    expect(LOG3.size).toBe(255)
+  })
+
+  it('自动通关，终局结果逐项等于 gf.ts 的域函数', () => {
     const run = runToEnd(a1Field, fresh())
     expect(run.ok).toBe(true)
-    expect(run.ops).toHaveLength(13)
+    expect(run.ops).toHaveLength(fresh().program.length)
+    const final = run.states.at(-1)
+    if (!final) throw new Error('没有终态')
+    expect(final.results).toEqual([
+      final.tasks[0]?.a ^ final.tasks[0]?.b,
+      final.tasks[1]?.a ^ final.tasks[1]?.b,
+      xtime(final.tasks[2]?.a as number),
+      xtime(final.tasks[3]?.a as number),
+      mul(final.tasks[4]?.a as number, final.tasks[4]?.b as number),
+      inv(final.tasks[5]?.a as number),
+    ])
+    expect(final.mistakes).toBe(0)
+    expect(final.delegated).toBe(0)
   })
 
-  it('求逆任务的输入点非零', () => {
-    const task = fresh().tasks.find((entry) => entry.kind === 'inv')
-    expect(task?.a).toBeGreaterThan(0)
+  it('多个 seed 终局都对得上参考实现', () => {
+    for (const seed of ['p', 'q', 'r']) {
+      const run = runToEnd(a1Field, a1Field.init(seed, ASSIST_GUIDED))
+      const final = run.states.at(-1)
+      if (!final) throw new Error('没有终态')
+      expect(final.results).toEqual([
+        final.tasks[0]?.a ^ final.tasks[0]?.b,
+        final.tasks[1]?.a ^ final.tasks[1]?.b,
+        xtime(final.tasks[2]?.a as number),
+        xtime(final.tasks[3]?.a as number),
+        mul(final.tasks[4]?.a as number, final.tasks[4]?.b as number),
+        inv(final.tasks[5]?.a as number),
+      ])
+    }
   })
 
-  it('乘法任务：八轮判断，每轮按乘数最低位决定', () => {
-    let state = fresh()
-    while (state.tasks[state.index]?.kind !== 'mul') {
-      const next = a1Field.expected(state)
-      if (!next) throw new Error('还没走到乘法任务就没题了')
-      const result = a1Field.step(state, next)
-      if (!result.ok) throw new Error(result.misstep.message)
-      state = result.state
-    }
-
-    expect(state.cursor).toMatchObject({ round: 0, acc: 0 })
-    const taskA = state.tasks[state.index]?.a as number
-    const taskB = state.tasks[state.index]?.b as number
-
-    let lastAcc = 0
-    for (let round = 0; round < MUL_ROUNDS; round++) {
-      const next = a1Field.expected(state)
-      expect(next).toMatchObject({ kind: 'round' })
-      const result = a1Field.step(state, next as { kind: 'round'; take: boolean })
-      if (!result.ok) throw new Error(result.misstep.message)
-      const roundEvent = result.events.find((event) => event.kind === 'round')
-      if (roundEvent && roundEvent.kind === 'round') lastAcc = roundEvent.acc
-      state = result.state
-    }
-
-    expect(state.cursor).toBeNull()
-    expect(state.tasks[state.index]?.kind).toBe('inv')
-    // 八轮走完的累加器必须等于真实乘积
-    expect(lastAcc).toBe(mul(taskA, taskB))
-  })
-
-  it('乘法任务：判断错会被拒绝，且轮次不前进', () => {
-    let state = fresh()
-    while (state.tasks[state.index]?.kind !== 'mul' || !state.cursor) {
-      const next = a1Field.expected(state)
-      if (!next) throw new Error('没走到乘法任务')
-      const result = a1Field.step(state, next)
-      if (!result.ok) throw new Error(result.misstep.message)
-      state = result.state
-    }
-
-    // 当前乘数是偶数时，正确的选择是「不异或」，故意选「异或」
-    let current = state
-    for (let guard = 0; guard < MUL_ROUNDS; guard++) {
-      const cursor = current.cursor
-      if (!cursor) break
-      if ((cursor.b & 1) === 0) {
-        const bad = a1Field.step(current, { kind: 'round', take: true })
-        expect(bad.ok).toBe(false)
-        if (!bad.ok) {
-          expect(bad.misstep.kind).toBe('wrong-value')
-          expect(bad.state.cursor).toEqual(cursor)
-          expect(bad.state.mistakes).toBe(current.mistakes + 1)
-        }
-        return
-      }
-      const next = a1Field.expected(current)
-      const result = a1Field.step(current, next as { kind: 'round'; take: boolean })
-      if (!result.ok) throw new Error(result.misstep.message)
-      current = result.state
-    }
-    throw new Error('八轮里没遇到偶数乘数，测试前提不成立')
-  })
-
-  it('填错答案被拒绝，题目不前进', () => {
+  it('逐位异或门填错被拒绝', () => {
     const state = fresh()
-    const task = state.tasks[0]
-    const wrong = (task?.a as number) ^ (task?.b as number) ^ 1
-    const result = a1Field.step(state, { kind: 'answer', value: wrong })
-    expect(result.ok).toBe(false)
-    if (!result.ok) {
-      expect(result.state.index).toBe(0)
-      expect(result.state.mistakes).toBe(1)
+    const expected = a1Field.expected(state)
+    if (expected?.kind !== 'value') throw new Error('应该是逐位写值')
+    const bad = a1Field.step(state, { kind: 'value', value: expected.value ^ 1 })
+    expect(bad.ok).toBe(false)
+    if (!bad.ok) {
+      expect(bad.misstep.kind).toBe('wrong-value')
+      expect(bad.state.pc).toBe(0)
+      expect(bad.state.mistakes).toBe(1)
     }
   })
 
-  it('乘法阶段不接受直接填答案', () => {
+  it('时钟步必须发 tick，不能发 value', () => {
     let state = fresh()
-    while (!state.cursor) {
+    for (let i = 0; i < 8; i++) {
       const next = a1Field.expected(state)
-      if (!next) break
+      if (!next) throw new Error('没有下一步')
       const result = a1Field.step(state, next)
-      if (!result.ok) break
+      if (!result.ok) throw new Error(result.misstep.message)
       state = result.state
     }
-    const result = a1Field.step(state, { kind: 'answer', value: 42 })
-    expect(result.ok).toBe(false)
-    if (!result.ok) expect(result.misstep.kind).toBe('illegal')
+    expect(a1Field.expected(state)).toEqual({ kind: 'tick' })
+    const bad = a1Field.step(state, { kind: 'value', value: 0 })
+    expect(bad.ok).toBe(false)
+    if (!bad.ok) expect(bad.misstep.kind).toBe('illegal')
+  })
+
+  it('授权代做剩余微操作被记账，终局仍与域函数一致', () => {
+    const state = fresh()
+    const result = a1Field.step(state, { kind: 'delegateRest' })
+    expect(result.ok).toBe(true)
+    if (!result.ok) return
+    expect(result.auto).toBe(true)
+    expect(result.state.delegated).toBe(state.program.length)
+    expect(result.state.results).toEqual(runToEnd(a1Field, state).states.at(-1)?.results)
+    expect(a1Field.step(result.state, { kind: 'tick' }).ok).toBe(false)
   })
 
   it('reference 与自动轨迹一致', () => {
     const initial = fresh()
-    const reference = a1Field.reference(initial)
-    const run = runToEnd(a1Field, initial)
-    expect(firstDivergence(reference, run.ops)).toBe(-1)
+    expect(firstDivergence(a1Field.reference(initial), runToEnd(a1Field, initial).ops)).toBe(-1)
   })
 })

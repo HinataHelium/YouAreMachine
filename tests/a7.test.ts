@@ -5,7 +5,7 @@ import {
   a7Decrypt,
   completeDecryption,
   DECRYPT_STEPS,
-  ORDER_ANSWER,
+  INVERSE_LAYER_ORDER,
 } from '../src/chapters/a7-decrypt'
 import { toHex } from '../src/core/hex'
 import { ASSIST_GUIDED, runToEnd } from '../src/core/machine'
@@ -17,18 +17,7 @@ function fresh(): A7State {
   return a7Decrypt.init(SEED, ASSIST_GUIDED)
 }
 
-/** 跳过顺序谜题，直接落到手工解密阶段 */
-function atDecryptSteps(): A7State {
-  let state = fresh()
-  for (const op of ORDER_ANSWER) {
-    const result = a7Decrypt.step(state, { kind: 'order', op })
-    if (!result.ok) throw new Error(result.misstep.message)
-    state = result.state
-  }
-  return state
-}
-
-describe('A7 · 解密', () => {
+describe('A7 · 解密执行单元', () => {
   it('seed 决定题目，密文确实是明文的加密结果', () => {
     const state = fresh()
     expect(a7Decrypt.init(SEED, ASSIST_GUIDED)).toEqual(state)
@@ -38,26 +27,16 @@ describe('A7 · 解密', () => {
     expect(state.state).toEqual(state.ciphertext)
   })
 
-  it('正确答案是 AddRoundKey → InvMixColumns → InvShiftRows → InvSubBytes', () => {
-    expect(ORDER_ANSWER).toEqual(['ark', 'invmix', 'invshift', 'invsub'])
+  it('逆层顺序是执行规格，没有顺序选择题', () => {
+    expect(INVERSE_LAYER_ORDER).toEqual(['ark', 'invmix', 'invshift', 'invsub'])
+    expect(a7Decrypt.legal(fresh())).toEqual([{ kind: 'step' }])
   })
 
-  it('顺序填错被拒绝', () => {
-    const state = fresh()
-    const bad = a7Decrypt.step(state, { kind: 'order', op: 'invsub' })
-    expect(bad.ok).toBe(false)
-    if (!bad.ok) {
-      expect(bad.misstep.kind).toBe('wrong-value')
-      expect(bad.misstep.message).toContain('AddRoundKey')
-      expect(bad.state.order).toHaveLength(0)
-      expect(bad.state.mistakes).toBe(1)
-    }
-  })
-
-  it('自动通关，12 步（4 顺序 + 7 逆运算 + 1 收尾）', () => {
+  it('自动通关，8 步（7 逆运算 + 1 授权代做）', () => {
     const run = runToEnd(a7Decrypt, fresh())
     expect(run.ok).toBe(true)
-    expect(run.ops).toHaveLength(4 + DECRYPT_STEPS.length + 1)
+    expect(run.ops).toHaveLength(DECRYPT_STEPS.length + 1)
+    expect(run.ops.at(-1)).toEqual({ kind: 'finish' })
   })
 
   it('解出来的明文与原始明文逐字节一致', () => {
@@ -65,6 +44,7 @@ describe('A7 · 解密', () => {
     const final = run.states.at(-1)
     if (!final) throw new Error('没有终态')
     expect(toHex(final.state)).toBe(toHex(final.plaintext))
+    expect(final.delegated).toBe(8)
   })
 
   it('多个 seed 都能解回原文', () => {
@@ -77,7 +57,7 @@ describe('A7 · 解密', () => {
   })
 
   it('手工解密 7 步之后的中间状态，与参考实现一致', () => {
-    let state = atDecryptSteps()
+    let state = fresh()
     for (let i = 0; i < DECRYPT_STEPS.length; i++) {
       const next = a7Decrypt.expected(state)
       if (!next) throw new Error('没有下一步')
@@ -92,7 +72,7 @@ describe('A7 · 解密', () => {
   })
 
   it('抽查填错被拒绝，步骤不前进', () => {
-    const state = atDecryptSteps()
+    const state = fresh()
     const expected = a7Decrypt.expected(state)
     if (expected?.kind !== 'step') throw new Error('应该是逆运算阶段')
     const values = expected.values as readonly number[]
@@ -108,7 +88,7 @@ describe('A7 · 解密', () => {
   })
 
   it('InvShiftRows 这一步不需要取值', () => {
-    let state = atDecryptSteps()
+    let state = fresh()
     const first = a7Decrypt.expected(state)
     if (!first) throw new Error('没有下一步')
     let result = a7Decrypt.step(state, first)

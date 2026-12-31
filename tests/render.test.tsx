@@ -102,23 +102,24 @@ describe('界面渲染', () => {
     expect(html).toContain('起点 = 明文 ⊕ 轮密钥 0')
   })
 
-  it('A1：蓝图、任务卡、代数推导都在', () => {
+  it('A1：逐位运算单元，寄存器与位线可见，可授权代做', () => {
     const html = plain(renderToString(<A1Level onExit={() => {}} />))
-    expect(html).toContain('GF(2⁸) 实验室')
-    expect(html).toContain('机器蓝图')
-    expect(html).toContain('你在这一层')
-    expect(html).toContain('为什么是这两种运算')
-    expect(html).toContain('第 1 / 6 题')
-    expect(count(html, 'bitxor-row')).toBeGreaterThanOrEqual(3)
+    expect(html).toContain('GF(2⁸) 逐位运算单元')
+    expect(html).toContain('寄存器 a')
+    expect(html).toContain('进位 carry')
+    expect(html).toContain('0/45')
+    expect(html).toContain('授权机器代做剩余')
+    expect(count(html, 'bitlane-row')).toBeGreaterThanOrEqual(3)
   })
 
-  it('A2：推导任务卡与蓝图高亮在第 4 层', () => {
+  it('A2：S-box 生成流水线，256 格表从空开始逐格填', () => {
     const html = plain(renderToString(<A2Level onExit={() => {}} />))
-    expect(html).toContain('从零推导 S-box')
-    expect(html).toContain('求逆元')
-    expect(html).toContain('0/8')
-    // 求逆阶段要能看到 3^k 表
-    expect(count(html, 'power-cell')).toBeGreaterThan(200)
+    expect(html).toContain('S-box 生成流水线')
+    expect(html).toContain('求逆')
+    expect(html).toContain('0/1536')
+    expect(html).toContain('已生成')
+    expect(countMatches(html, /class="sbox-cell/g)).toBe(256)
+    expect(count(html, 'is-current')).toBeGreaterThanOrEqual(1)
   })
 
   it('A4：密钥扩展停在 w4 的 RotWord，轮密钥表显示种子', () => {
@@ -131,33 +132,33 @@ describe('界面渲染', () => {
     expect(html).toContain('w[i] = w[i−4] ⊕ g(w[i−1])')
   })
 
-  it('A3：输入提示与 256 格表', () => {
+  it('A3：SubBytes 查表执行器，256 格表可点，输出缓冲可见', () => {
     const html = plain(renderToString(<A3Level onExit={() => {}} />))
-    expect(html).toContain('查表训练')
-    expect(html).toContain('0/10')
+    expect(html).toContain('SubBytes 查表执行器')
+    expect(html).toContain('0/64')
     expect(countMatches(html, /class="sbox-cell/g)).toBe(256)
-    expect(html).toContain('prompt-value')
+    expect(html).toContain('输出缓冲')
+    expect(html).toContain('字节游标')
   })
 
-  it('A6：十轮从初始轮密钥加开始，共 41 步', () => {
+  it('A6：十轮从初始轮密钥加开始，共 40 步，无末轮选择题', () => {
     const html = plain(renderToString(<A6Level onExit={() => {}} />))
     expect(html).toContain('十轮')
     expect(html).toContain('AddRoundKey')
-    expect(html).toContain('0/41')
+    expect(html).toContain('0/40')
     expect(html).toContain('轮密钥 0')
+    expect(html).not.toContain('要不要列混合')
     // 十轮的圆点条
     expect(count(html, 'round-dot')).toBe(10)
   })
 
-  it('A7：先出解密顺序谜题，四个空位 + 四个候选', () => {
+  it('A7：解密执行单元，直接开始逆运算，没有顺序谜题', () => {
     const html = plain(renderToString(<A7Level onExit={() => {}} />))
-    expect(html).toContain('解密')
-    expect(html).toContain('排出解密顺序')
+    expect(html).toContain('解密执行单元')
     expect(html).toContain('InvMixColumns')
-    expect(count(html, 'order-slot')).toBe(4)
-    expect(count(html, 'order-palette')).toBe(1)
-    // 还没进入逆运算阶段，状态矩阵不该出现
-    expect(html).toContain('0/11')
+    expect(html).not.toContain('排出解密顺序')
+    expect(count(html, 'order-slot')).toBe(0)
+    expect(html).toContain('0/8')
   })
 
   it('S0–S8：信号世界九关都能渲染，而且第一屏就是可操作的机器', () => {
@@ -334,21 +335,22 @@ describe('界面渲染', () => {
     expect(c4).toContain('查表 0 / 16')
   })
 
-  it('A9：考试开头是第 1 题，参考资料可查', () => {
+  it('A9：无提示全加密机，40 层逐字节执行，无考试与选项', () => {
     const html = plain(renderToString(<A9Level onExit={() => {}} />))
-    expect(html).toContain('考试')
-    expect(html).toContain('0/8')
-    expect(html).toContain('参考资料')
-    expect(html).toContain('交卷')
+    expect(html).toContain('无提示全加密机')
+    expect(html).toContain('0/40')
+    expect(html).toContain('16 个输出字节')
+    expect(html).toContain('授权机器代做剩余 40 层')
+    expect(html).not.toContain('考试')
   })
 
   it('A8：一进来就是手动接块，图与接线图同时可见', () => {
     const html = plain(renderToString(<A8Level onExit={() => {}} />))
-    expect(html).toContain('分组模式')
+    expect(html).toContain('分组模式执行台')
     expect(html).toContain('ECB · 每块各干各的')
     expect(html).toContain('第 0 块')
     expect(html).toContain('原样送进 AES')
-    expect(html).toContain('0/16')
+    expect(html).toContain('0/44')
     // 图从一开始就在：16×16 = 256 个像素，且当前块高亮
     expect(count(html, 'img-pixel')).toBe(256)
     expect(count(html, 'is-current')).toBeGreaterThanOrEqual(16)
