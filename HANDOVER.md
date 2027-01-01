@@ -1,7 +1,7 @@
 # HANDOVER · 交接文档
 
 > 给下一个接手的人（或 AI）。读完这一页就该知道：项目在哪、规矩是什么、下一步干什么、以及哪些坑已经踩过了。
-> 最后更新：v0.18.0（补齐最后一批占位关：椭圆曲线 E0–E6，72 关全部可玩、498 项测试全绿之后）。
+> 最后更新：v1.0.0（技术债清完 + release 收尾：样式拆分、共用输入、S7/S8 seed 接入、jsdom 点击路径测试、首页与 meta 打磨；72 关全部可玩、507 项测试全绿）。
 
 ---
 
@@ -12,11 +12,11 @@
 | 项目     | You Are Machine —— 扮演机器的游戏                                                                                               |
 | 技术栈   | TypeScript + React 19 + Vite，纯前端，无后端                                                                                    |
 | 包管理   | **npm**（不是 pnpm，本机没装）                                                                                                  |
-| 版本     | 0.18.0                                                                                                                          |
-| 测试     | **498 项全绿**，`npm run check` 必须为 0                                                                                        |
+| 版本     | 1.0.0                                                                                                                           |
+| 测试     | **507 项全绿**（40 文件：纯域 + Machine 等价 + SSR 冒烟 + jsdom 点击路径），`npm run check` 必须为 0                            |
 | 已实现   | AES 10 + ChaCha20 5 + PRNG 5 + 椭圆曲线 7 + 信号世界 9 + 语音处理 5 + 网络世界 5 + 系统底层 4 + 形式语法 4 + 推荐算法 8 + AI 10 |
 | 规划     | 八板块共 72 关，**全部可玩，0 占位**（`ready: false` 已清零）                                                                   |
-| 现在该做 | 规划关已清空：只剩技术债（`styles.css` 拆分、点击路径测试、seed 接入 S7/S8）                                                    |
+| 现在该做 | Release 已完成；后续可选增强见 §11（Playwright 视觉测试、AES 章撤销统一、分级提示接线）                                         |
 
 **一句话判断你有没有接对**：`npm run check` 绿、`npm run build` 通过。
 
@@ -130,19 +130,21 @@ src/
 ├─ domains/dsp/     纯实现：wave · quantize · transform · linear · window · modulation
 ├─ domains/chacha/  纯实现：ARX、双轮、逆运算、缓存行映射
 ├─ domains/prng/    纯实现：LCG、Xorshift、PCG、MT19937、逆位运算、玩具 MT
+├─ domains/         另含 speech / net / lang / rec / ai / ecc 纯域实现
 ├─ chapters/        每关一个 Machine：a0…a9、signal/s0…s8、speech/v0…v4、net/n0…n4、sys/k0…k3、lang/l0…l3、rec/m0…m7、ai/t0…t3+b0…b2+r0…r2、ecc/e0…e6、lab/c0…c4 + p0…p4 + registry.ts
+├─ styles/          分段样式：base · home · core · aes · cipher · board · chacha · signal · lab · picker（由 styles.css @import 依次汇总）
 └─ ui/
    ├─ 关卡：A0–A9、S0–S8（signal/）、V0–V4（speech/）、N0–N4（net/）、K0–K3（sys/）、L0–L3（lang/）、M0–M7（rec/）、T/B/R（ai/）、E0–E6（ecc/）、C0–C4 + P0–P4（lab/）
-   ├─ 通用部件：Matrix · SboxTable · BitXor · ShiftBoard · Blueprint · PowerTable
+   ├─ 通用部件：Matrix · SboxTable · BitXor · ShiftBoard · Blueprint · PowerTable · inputs（WordInput）
    ├─ signal/      SignalShell · Scope · Spectrum · widgets · useSignal + 九关 UI
    ├─ lab/         LabShell · useLab · widgets（WordGrid/RegisterFile/BitLane/Hex32Input）+ 十关 UI
    └─ 外壳：Home · Notice · App
 docs/
 ├─ architecture.md  架构与引擎选型（含设计公理 A1–A5）
-├─ boards.md        七板块全部关卡表与设计意图
+├─ boards.md        全部板块关卡表与设计意图
 ├─ roadmap.md       里程碑与排期
 └─ chapters/crypto-aes.md  AES 模块设计稿
-tests/              每关一个 .test.ts + render.test.tsx（渲染冒烟）
+tests/              每关一个 .test.ts + render.test.tsx（SSR 冒烟）+ interactions.test.tsx（jsdom 点击路径）
 ```
 
 ---
@@ -286,20 +288,20 @@ tests/              每关一个 .test.ts + render.test.tsx（渲染冒烟）
 
 ---
 
-## 9 · 已知技术债
+## 9 · 已知技术债（v1.0.0 已清一轮）
 
-| 债                                                | 影响                                       | 建议                              |
-| ------------------------------------------------- | ------------------------------------------ | --------------------------------- |
-| 没有浏览器交互测试                                | 动画与手感全靠人眼                         | 有 GUI 自动化时补 Playwright      |
-| `styles.css` 3600+ 行单文件                       | 改样式容易撞车                             | 按板块拆成 `styles/*.css`         |
-| `QuadInput` / `WordInput` 在 A4/A6/A7/A8 各写一份 | 改一处要改四处                             | 抽到 `shared.tsx`                 |
-| 只有 L1 引导模式                                  | `AssistConfig` 的 L2/L3/L4 没接线          | 想做分级提示时再接                |
-| AES / PRNG 没有旧版撤销                           | 新 lab 关卡已有 `useLabLevel` 撤销/重做    | AES 章可复用 `useLabLevel`        |
-| 信号关卡只有 SSR 冒烟，没有点击路径测试           | 事件处理器的 bug 只能靠人眼                | 引入 jsdom / Playwright 后补      |
-| 没有暂停 / 调速                                   | 动画只能看一遍                             | trace 已具备，缺播放器            |
-| `registry` 里 7 关是纯占位（ECC E0–E6）           | 首页会有\"待开放\"                         | 已清零：72 关全部可玩             |
-| S7 / S8 的 `init` 忽略 seed                       | "换一题"只换 seed，不换数据                | 需要时把载波/脉冲周期接进 Rng     |
-| 信号章的 FFT / 逆回放 / 最小二乘是机器规模运算    | 已改成显式「授权机器代做」并记入 delegated | 想更硬核可把 FFT 拆成蝶形逐步手填 |
+| 债                                             | 状态          | 说明                                                                                                                                            |
+| ---------------------------------------------- | ------------- | ----------------------------------------------------------------------------------------------------------------------------------------------- |
+| 没有浏览器交互测试                             | ✅ 已补 jsdom | `tests/interactions.test.tsx`：首页选板块/全览/进关、M0/E0/L0/S7 点击路径、WordInput；Playwright 视觉/动画测试仍可选                            |
+| `styles.css` 3600+ 行单文件                    | ✅ 已拆       | `src/styles/` 10 个分段文件（base/home/core/aes/cipher/board/chacha/signal/lab/picker），入口只留 `@import`；拆完 build 产物 CSS 哈希与拆前一致 |
+| `QuadInput` / `WordInput` 在 A4/A6/A7 各写一份 | ✅ 已抽       | 统一到 `src/ui/inputs.tsx` 的 `WordInput`（`previewHint` / `ready` 可选）                                                                       |
+| 只有 L1 引导模式                               | 保留          | `AssistConfig` 的 L2/L3/L4 没接线；想做分级提示时再接                                                                                           |
+| AES / PRNG 没有旧版撤销                        | 保留          | 新 lab 关卡已有 `useLabLevel` 撤销/重做；AES 章可复用                                                                                           |
+| 信号关卡只有 SSR 冒烟                          | ✅ 已补       | S7 全流程点击到逆回放 + 复盘按钮；其余关卡仍有纯 Machine 等价测试                                                                               |
+| 没有暂停 / 调速                                | 保留          | 动画只能看一遍；trace 已具备，缺播放器                                                                                                          |
+| `registry` 里 7 关是纯占位（ECC E0–E6）        | ✅ 已清零     | 72 关全部可玩；首页「规划中」段落在 0 关时自动隐藏                                                                                              |
+| S7 / S8 的 `init` 忽略 seed                    | ✅ 已接入     | S7：fm 由 seed 选 2/3 Hz，目标 β 由卡森带宽规则导出；S8：噪声初相由 seed 选，采样值与首个量化码随题变化；主峰仍稳在 8                           |
+| 信号章的 FFT / 逆回放 / 最小二乘是机器规模运算 | 设计如此      | 显式「授权机器代做」并记入 delegated；想更硬核可把 FFT 拆成蝶形逐步手填                                                                         |
 
 ---
 
@@ -343,10 +345,13 @@ tests/              每关一个 .test.ts + render.test.tsx（渲染冒烟）
 
 ## 11 · 下一步建议
 
-现存关卡已全部对齐 §2.0，**八个板块 72 关全部可玩，占位清零**。剩余只有技术债：
+现存关卡已全部对齐 §2.0，**八个板块 72 关全部可玩，占位清零**；v1.0.0 已把 §9 技术债清掉一轮（样式拆分、共用输入、S7/S8 seed、jsdom 点击路径测试、首页与 meta 收尾）。
 
-1. `styles.css` 拆分、信号/语音/网络/系统/语法/推荐/AI/椭圆曲线关卡点击路径测试、seed 接入 S7/S8。
-2. 以后新增任何关卡仍**一律按 §2.0 设计公理实现，禁止再做问答关**。
+后续可选增强（不影响 1.0.0 可发布）：
+
+1. Playwright 视觉/动画测试（当前点击路径覆盖首页与四类关卡代表）。
+2. AES 章旧 UI 统一到 `useLabLevel` 的撤销/重做；`AssistConfig` 分级提示接线；信号动画播放器（暂停/调速）。
+3. 以后新增任何关卡仍**一律按 §2.0 设计公理实现，禁止再做问答关**。
 
 ---
 

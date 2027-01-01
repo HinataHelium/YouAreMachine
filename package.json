@@ -1,7 +1,7 @@
 {
   "name": "you-are-machine",
   "private": true,
-  "version": "0.18.0",
+  "version": "1.0.0",
   "type": "module",
   "description": "You don't play a machine. You are the machine.",
   "engines": {
@@ -24,9 +24,12 @@
   },
   "devDependencies": {
     "@biomejs/biome": "^2.6.6",
+    "@testing-library/dom": "^10.4.2",
+    "@testing-library/react": "^16.3.3",
     "@types/react": "^19.3.0",
     "@types/react-dom": "^19.3.0",
     "@vitejs/plugin-react": "^6.3.0",
+    "jsdom": "^31.3.0",
     "typescript": "^7.0.2",
     "vite": "^8.3.8",
     "vitest": "^5.1.0"

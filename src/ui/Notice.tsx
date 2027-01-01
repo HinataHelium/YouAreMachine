@@ -29,8 +29,8 @@ export function Notice() {
           <strong>一次一关。</strong>一关 10–25 分钟，中途觉得烦是正常的，别连着刷。
         </li>
         <li>
-          <strong>随时可以用「信任剩余」。</strong>跳过是被允许、被记录、可复盘的 ——
-          跳过不是失败，是你已经不需要再确认这一步了。
+          <strong>机器规模的部分可以授权代做。</strong>FFT、逆回放、HMAC 这类整段运算可以按下代做键
+          —— 但必须由你显式授权，并逐次记进复盘账本；手填的中间值没有代做键。
         </li>
         <li>
           <strong>如果你只是想「了解」AES，读维基百科更快。</strong>
@@ -38,7 +38,7 @@ export function Notice() {
         </li>
       </ol>
 
-      <p className="notice-foot">还愿意点进去的话 —— 欢迎，从 A0 开始。</p>
+      <p className="notice-foot">还愿意点进去的话 —— 欢迎，挑一个板块开始。</p>
     </section>
   )
 }

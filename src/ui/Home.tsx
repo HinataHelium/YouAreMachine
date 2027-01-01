@@ -49,12 +49,23 @@ export function Home({ onOpen }: { onOpen: (id: string) => void }) {
   return (
     <>
       <header className="hero">
-        <p className="eyebrow">YOU ARE MACHINE · 0.18.0</p>
+        <p className="eyebrow">YOU ARE MACHINE · 1.0.0</p>
         <h1>你不是在操作机器，你就是机器。</h1>
         <p className="lede">
           查表、进位、同余、流水线冒险 —— 全部按真实原理走，只简化操作粒度。
-          第一次带你走一遍，之后可以跳过，但你跳过的每一步都会被记下来。
+          每一关都要你亲手填出机器本来要算的中间值；机器规模的那部分，必须由你授权代做，并记进账本。
         </p>
+        <div className="hero-stats">
+          <span className="hero-stat">
+            <strong>{BOARDS.length}</strong> 个板块
+          </span>
+          <span className="hero-stat">
+            <strong>{ready.length}</strong> 关全部可玩
+          </span>
+          <span className="hero-stat">
+            <strong>0</strong> 道选择题
+          </span>
+        </div>
       </header>
 
       <Notice />
@@ -121,28 +132,32 @@ export function Home({ onOpen }: { onOpen: (id: string) => void }) {
             </div>
           </section>
 
-          <details className="planned" open>
-            <summary>规划中的 {planned.length} 关（点开看坑位）</summary>
-            <div className="planned-body">
-              {BOARDS.map((board) => {
-                const levels = levelsOfBoard(board.id).filter((level) => !level.ready)
-                if (levels.length === 0) return null
-                return (
-                  <div key={board.id} className="planned-group">
-                    <span className="planned-board">{board.name}</span>
-                    <div className="planned-chips">
-                      {levels.map((level) => (
-                        <span key={level.id} className="planned-chip" title={level.tagline}>
-                          <b>{level.code}</b>
-                          {level.title}
-                        </span>
-                      ))}
+          {planned.length > 0 ? (
+            <details className="planned" open>
+              <summary>规划中的 {planned.length} 关（点开看坑位）</summary>
+              <div className="planned-body">
+                {BOARDS.map((board) => {
+                  const levels = levelsOfBoard(board.id).filter((level) => !level.ready)
+                  if (levels.length === 0) return null
+                  return (
+                    <div key={board.id} className="planned-group">
+                      <span className="planned-board">{board.name}</span>
+                      <div className="planned-chips">
+                        {levels.map((level) => (
+                          <span key={level.id} className="planned-chip" title={level.tagline}>
+                            <b>{level.code}</b>
+                            {level.title}
+                          </span>
+                        ))}
+                      </div>
                     </div>
-                  </div>
-                )
-              })}
-            </div>
-          </details>
+                  )
+                })}
+              </div>
+            </details>
+          ) : (
+            <p className="hint">所有板块都已开放，没有坑位。</p>
+          )}
         </>
       ) : (
         <BoardPanel board={active} onOpen={onOpen} />
@@ -251,8 +266,11 @@ export function Home({ onOpen }: { onOpen: (id: string) => void }) {
       </section>
 
       <footer className="foot">
-        <span>核心不碰 DOM、不碰时钟、不碰 Math.random —— 同 seed 同轨迹。</span>
-        <span>测试真源：FIPS-197 Appendix B / C</span>
+        <span>
+          {BOARDS.length} 个板块 · {ready.length} 关 · 核心不碰 DOM、不碰时钟、不碰 Math.random ——
+          同 seed 同轨迹。
+        </span>
+        <span>测试真源：FIPS-197 Appendix B / C、RFC 8439、FIPS-180 等官方向量</span>
       </footer>
     </>
   )
