@@ -22,6 +22,7 @@ import {
   T2Level,
   T3Level,
 } from './ui/AiLevels'
+import { E0Level, E1Level, E2Level, E3Level, E4Level, E5Level, E6Level } from './ui/EccLevels'
 import { Home } from './ui/Home'
 import {
   C0Level,
@@ -129,6 +130,13 @@ type Screen =
   | 'r0'
   | 'r1'
   | 'r2'
+  | 'e0'
+  | 'e1'
+  | 'e2'
+  | 'e3'
+  | 'e4'
+  | 'e5'
+  | 'e6'
 
 const LEVEL_SCREENS = [
   'a0',
@@ -196,6 +204,13 @@ const LEVEL_SCREENS = [
   'r0',
   'r1',
   'r2',
+  'e0',
+  'e1',
+  'e2',
+  'e3',
+  'e4',
+  'e5',
+  'e6',
 ] as const
 
 export function nextScreenOf(screen: Screen): { screen: Screen; label: string } | null {
@@ -290,6 +305,13 @@ export default function App() {
         {screen === 'r0' ? <R0Level onExit={() => setScreen('home')} /> : null}
         {screen === 'r1' ? <R1Level onExit={() => setScreen('home')} /> : null}
         {screen === 'r2' ? <R2Level onExit={() => setScreen('home')} /> : null}
+        {screen === 'e0' ? <E0Level onExit={() => setScreen('home')} /> : null}
+        {screen === 'e1' ? <E1Level onExit={() => setScreen('home')} /> : null}
+        {screen === 'e2' ? <E2Level onExit={() => setScreen('home')} /> : null}
+        {screen === 'e3' ? <E3Level onExit={() => setScreen('home')} /> : null}
+        {screen === 'e4' ? <E4Level onExit={() => setScreen('home')} /> : null}
+        {screen === 'e5' ? <E5Level onExit={() => setScreen('home')} /> : null}
+        {screen === 'e6' ? <E6Level onExit={() => setScreen('home')} /> : null}
       </main>
     </LevelNavContext.Provider>
   )

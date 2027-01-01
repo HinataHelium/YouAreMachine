@@ -32,6 +32,7 @@ import {
   T2Level,
   T3Level,
 } from '../src/ui/AiLevels'
+import { E0Level, E1Level, E2Level, E3Level, E4Level, E5Level, E6Level } from '../src/ui/EccLevels'
 import {
   C0Level,
   C1Level,
@@ -113,8 +114,8 @@ describe('界面渲染', () => {
     expect(html).toContain('level-cover')
     expect(html).toContain('level-cover-theme')
     expect(count(html, 'data-board="crypto"')).toBeGreaterThanOrEqual(20)
-    // 规划中的关卡以坑位列在板块面板里
-    expect(count(html, 'class="planned-chip"')).toBe(7)
+    // 规划中的关卡以坑位列在板块面板里（全部 72 关已实现，没有坑位）
+    expect(count(html, 'class="planned-chip"')).toBe(0)
   })
 
   it('首页：AES 自检徽章显示与 FIPS-197 一致', () => {
@@ -482,6 +483,43 @@ describe('界面渲染', () => {
     expect(r2).toContain('e^2=7.389')
   })
 
+  it('椭圆曲线七关（E0–E6）都能渲染', () => {
+    const e0 = plain(renderToString(<E0Level onExit={() => {}} />))
+    expect(e0).toContain('椭圆曲线 · E0')
+    expect(e0).toContain('曲线上的点加法')
+    expect(e0).toContain('y² = x³')
+
+    const e1 = plain(renderToString(<E1Level onExit={() => {}} />))
+    expect(e1).toContain('椭圆曲线 · E1')
+    expect(e1).toContain('有限域上的点集')
+    expect(e1).toContain('平方剩余')
+
+    const e2 = plain(renderToString(<E2Level onExit={() => {}} />))
+    expect(e2).toContain('椭圆曲线 · E2')
+    expect(e2).toContain('点加与倍点')
+    expect(e2).toContain('模 17 逆元表')
+
+    const e3 = plain(renderToString(<E3Level onExit={() => {}} />))
+    expect(e3).toContain('椭圆曲线 · E3')
+    expect(e3).toContain('标量乘法')
+    expect(e3).toContain('double-and-add')
+
+    const e4 = plain(renderToString(<E4Level onExit={() => {}} />))
+    expect(e4).toContain('椭圆曲线 · E4')
+    expect(e4).toContain('ECDH')
+    expect(e4).toContain('Alice a')
+
+    const e5 = plain(renderToString(<E5Level onExit={() => {}} />))
+    expect(e5).toContain('椭圆曲线 · E5')
+    expect(e5).toContain('ECDSA')
+    expect(e5).toContain('s⁻¹')
+
+    const e6 = plain(renderToString(<E6Level onExit={() => {}} />))
+    expect(e6).toContain('椭圆曲线 · E6')
+    expect(e6).toContain('曲线陷阱')
+    expect(e6).toContain('nonce 重用')
+  })
+
   it('信号关卡的后半段（编码、相关、调系数、蝶形、倒谱、综合链）也能渲染', () => {
     const restoreS2 = withSignalState(s2Quantize, (state) => state.phase === 1)
     try {
@@ -703,7 +741,8 @@ describe('界面渲染', () => {
     expect(nextScreenOf('m7')).toEqual({ screen: 't0', label: 'T0 点积与相似度' })
     expect(nextScreenOf('t3')).toEqual({ screen: 'b0', label: 'B0 单神经元' })
     expect(nextScreenOf('b2')).toEqual({ screen: 'r0', label: 'R0 马尔可夫决策' })
-    expect(nextScreenOf('r2')).toBeNull()
+    expect(nextScreenOf('r2')).toEqual({ screen: 'e0', label: 'E0 曲线上的点加法' })
+    expect(nextScreenOf('e6')).toBeNull()
   })
 })
 

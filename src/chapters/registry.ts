@@ -6,6 +6,7 @@
  */
 
 import { AI_LEVELS } from './ai'
+import { ECC_LEVELS } from './ecc'
 import { LANG_LEVELS } from './lang'
 import { NET_LEVELS } from './net'
 import { REC_LEVELS } from './rec'
@@ -190,69 +191,15 @@ export const LEVELS: readonly LevelEntry[] = [
   },
 
   // ---- 密码学 · 椭圆曲线 ----
-  {
-    id: 'e0',
-    board: 'crypto',
-    code: 'E0',
-    title: '曲线上的点加法',
-    tagline: '弦交第三点，再关于 x 轴反射',
-    minutes: 10,
-    ready: false,
-  },
-  {
-    id: 'e1',
-    board: 'crypto',
-    code: 'E1',
-    title: '有限域上的点集',
-    tagline: '曲线变成一堆散点',
-    minutes: 12,
-    ready: false,
-  },
-  {
-    id: 'e2',
-    board: 'crypto',
-    code: 'E2',
-    title: '点加与倍点',
-    tagline: 'mod p 手算斜率公式',
-    minutes: 15,
-    ready: false,
-  },
-  {
-    id: 'e3',
-    board: 'crypto',
-    code: 'E3',
-    title: '标量乘法',
-    tagline: 'double-and-add，每一位决定加不加',
-    minutes: 15,
-    ready: false,
-  },
-  {
-    id: 'e4',
-    board: 'crypto',
-    code: 'E4',
-    title: 'ECDH',
-    tagline: '双方各自算出同一个点',
-    minutes: 12,
-    ready: false,
-  },
-  {
-    id: 'e5',
-    board: 'crypto',
-    code: 'E5',
-    title: 'ECDSA',
-    tagline: '签名不是加密',
-    minutes: 15,
-    ready: false,
-  },
-  {
-    id: 'e6',
-    board: 'crypto',
-    code: 'E6',
-    title: '曲线陷阱',
-    tagline: 'nonce 重用 · 无效曲线 · 小子群',
-    minutes: 15,
-    ready: false,
-  },
+  ...ECC_LEVELS.map((level) => ({
+    id: level.id,
+    board: 'crypto' as const,
+    code: level.code,
+    title: level.title,
+    tagline: level.role,
+    minutes: level.minutes,
+    ready: true,
+  })),
 
   // ---- 密码学 · PRNG ----
   {
