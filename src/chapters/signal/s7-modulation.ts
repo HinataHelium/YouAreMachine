@@ -9,6 +9,7 @@
  */
 
 import type { AssistConfig, Machine } from '../../core/machine'
+import { Rng } from '../../core/prng'
 import {
   amComponents,
   amWave,
@@ -36,6 +37,8 @@ export type S7Detector = 'envelope' | 'coherent' | 'discriminator' | 'none'
 
 export interface S7State extends SignalState {
   readonly kind: S7Kind
+  /** 消息频率 fm（Hz）：由 seed 选 2 或 3，目标 β 随它变 */
+  readonly fm: number
   readonly carrier: number
   readonly depth: number
   readonly beta: number
@@ -54,18 +57,33 @@ export type S7Op =
   | { readonly kind: 'reverse' }
 
 export const S7_FS = 256
-export const S7_MESSAGE = 2
 export const S7_SAMPLES = 256
 export const S7_CARRIERS = [10, 20, 40] as const
 export const S7_DEPTHS = [0.5, 1, 1.6] as const
 export const S7_BETAS = [1, 2, 4] as const
+/** 卡森带宽上限（Hz）：β 取「不超过它」的最大档 */
+export const S7_MAX_BANDWIDTH = 12
+/** 可由 seed 选的消息频率：2 Hz 或 3 Hz（两者都能让卡森带宽恰好落在 12 Hz） */
+export const S7_MESSAGE_CHOICES = [2, 3] as const
 
-function makeState(): S7State {
+/** 给定消息频率 fm，卡森带宽 2(β+1)·fm ≤ 12 Hz 的最大 β 档。 */
+export function s7TargetBeta(fm: number): number {
+  let best = 1
+  for (const beta of S7_BETAS) {
+    if (carsonBandwidth(beta, fm) <= S7_MAX_BANDWIDTH) best = beta
+  }
+  return best
+}
+
+function makeState(seed: string): S7State {
+  const rng = new Rng(`s7:${seed}`)
+  const fm = S7_MESSAGE_CHOICES[rng.nextInt(S7_MESSAGE_CHOICES.length)] as number
   return {
     phase: 0,
     mistakes: 0,
     finished: false,
     kind: 'am',
+    fm,
     carrier: 10,
     depth: 0.5,
     beta: 1,
@@ -78,8 +96,8 @@ function makeState(): S7State {
 
 export function s7Wave(state: S7State): number[] {
   return state.kind === 'am'
-    ? amWave(S7_SAMPLES, S7_FS, state.carrier, S7_MESSAGE, state.depth)
-    : fmWave(S7_SAMPLES, S7_FS, state.carrier, S7_MESSAGE, state.beta)
+    ? amWave(S7_SAMPLES, S7_FS, state.carrier, state.fm, state.depth)
+    : fmWave(S7_SAMPLES, S7_FS, state.carrier, state.fm, state.beta)
 }
 
 export function s7Spectrum(state: S7State): number[] {
@@ -96,7 +114,7 @@ export function s7Recovered(state: S7State): number[] {
     return coherentDetect(wave, state.carrier, S7_FS, 20)
   }
   if (state.detector === 'discriminator') {
-    return discriminator(wave, S7_FS, state.carrier, state.beta, S7_MESSAGE)
+    return discriminator(wave, S7_FS, state.carrier, state.beta, state.fm)
   }
   return s7Envelope(state)
 }
@@ -110,7 +128,7 @@ export function s7Recovered(state: S7State): number[] {
  */
 export function s7Probe(state: S7State): ReverseProbe {
   const wave = s7Wave(state)
-  const message = (n: number) => Math.sin(2 * Math.PI * S7_MESSAGE * (n / S7_FS))
+  const message = (n: number) => Math.sin(2 * Math.PI * state.fm * (n / S7_FS))
   let estimate: number[]
   if (state.kind === 'fm') {
     const phase = instantaneousPhase(wave)
@@ -151,8 +169,8 @@ export function s7Probe(state: S7State): ReverseProbe {
 export const s7Modulation: Machine<S7State, S7Op, void> = {
   id: 'signal.modulation',
 
-  init(_seed: string, _assist: AssistConfig): S7State {
-    return makeState()
+  init(seed: string, _assist: AssistConfig): S7State {
+    return makeState(seed)
   },
 
   legal(state) {
@@ -176,7 +194,8 @@ export const s7Modulation: Machine<S7State, S7Op, void> = {
     if (state.phase === 1) return { kind: 'setDetector', value: 'envelope' }
     if (state.phase === 2) {
       if (state.kind === 'am') return { kind: 'setKind', value: 'fm' }
-      if (state.beta !== 2) return { kind: 'setBeta', value: 2 }
+      const target = s7TargetBeta(state.fm)
+      if (state.beta !== target) return { kind: 'setBeta', value: target }
       return { kind: 'setDetector', value: 'discriminator' }
     }
     return { kind: 'reverse' }
@@ -247,10 +266,11 @@ export const s7Modulation: Machine<S7State, S7Op, void> = {
         )
       }
       if (op.value === 'discriminator') {
-        if (state.beta !== 2) {
+        const target = s7TargetBeta(state.fm)
+        if (state.beta !== target) {
           return fail(
             state,
-            `先把 β 调到带宽不超过 12 Hz 的最大档；当前 β = ${state.beta}，卡森带宽 ${num(carsonBandwidth(state.beta, S7_MESSAGE))} Hz。`,
+            `先把 β 调到带宽不超过 12 Hz 的最大档；当前 β = ${state.beta}，卡森带宽 ${num(carsonBandwidth(state.beta, state.fm))} Hz。`,
           )
         }
         return ok({ ...state, detector: op.value, phase: 3 })
@@ -287,8 +307,8 @@ export function describeS7(state: S7State): SignalView {
     { title: 'FM', detail: '消息写进瞬时频率，包络恒定' },
     { title: '逆回放', detail: '解调重建消息，和原消息逐点比' },
   ]
-  const components = amComponents(state.carrier, S7_MESSAGE, state.depth)
-  const bandwidth = state.kind === 'am' ? 2 * S7_MESSAGE : carsonBandwidth(state.beta, S7_MESSAGE)
+  const components = amComponents(state.carrier, state.fm, state.depth)
+  const bandwidth = state.kind === 'am' ? 2 * state.fm : carsonBandwidth(state.beta, state.fm)
   const overmodulated = state.kind === 'am' && state.depth > 1
   const sub =
     state.phase === 0
@@ -316,7 +336,7 @@ export function describeS7(state: S7State): SignalView {
       },
       {
         label: '输出',
-        value: `载波 ${components[0]?.amplitude} + 边带 ${components[1]?.amplitude}（±${S7_MESSAGE} Hz）`,
+        value: `载波 ${components[0]?.amplitude} + 边带 ${components[1]?.amplitude}（±${state.fm} Hz）`,
       },
       {
         label: '状态怎么变',
@@ -352,7 +372,7 @@ export function describeS7(state: S7State): SignalView {
   const losses: LossEntry[] = [
     {
       domain: '频率',
-      detail: `消息被搬到 ${state.carrier} Hz 附近：AM 占 ${num(bandwidth)} Hz，FM 占 ${num(carsonBandwidth(state.beta, S7_MESSAGE))} Hz`,
+      detail: `消息被搬到 ${state.carrier} Hz 附近：AM 占 ${num(bandwidth)} Hz，FM 占 ${num(carsonBandwidth(state.beta, state.fm))} Hz`,
       tone: 'kept' as const,
     },
     {

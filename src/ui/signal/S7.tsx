@@ -1,7 +1,6 @@
 import {
   describeS7,
   S7_FS,
-  S7_MESSAGE,
   S7_META,
   S7_SAMPLES,
   type S7Detector,
@@ -11,6 +10,7 @@ import {
   s7Modulation,
   s7Recovered,
   s7Spectrum,
+  s7TargetBeta,
   s7Wave,
 } from '../../chapters/signal/s7-modulation'
 import { Scope, type ScopeSeries } from './Scope'
@@ -47,7 +47,7 @@ function S7Stage({ level }: { level: SignalDriver<S7State, S7Op> }) {
     <div className="task-card">
       <div className="task-head">
         <span className="task-index">
-          {state.kind.toUpperCase()} · 载波 {state.carrier} Hz · 消息 {S7_MESSAGE} Hz
+          {state.kind.toUpperCase()} · 载波 {state.carrier} Hz · 消息 {state.fm} Hz
         </span>
         <h3>
           {state.phase === 0
@@ -75,7 +75,7 @@ function S7Stage({ level }: { level: SignalDriver<S7State, S7Op> }) {
         magnitudes={s7Spectrum(state).slice(0, 65)}
         binHz={S7_FS / S7_SAMPLES}
         highlight={state.carrier}
-        caption="频谱：中间是载波，两侧是边带。AM 的两个边带离载波正好 ±2 Hz。"
+        caption={`频谱：中间是载波，两侧是边带。AM 的两个边带离载波正好 ±${state.fm} Hz。`}
       />
 
       {state.phase === 0 ? (
@@ -156,8 +156,8 @@ function S7Stage({ level }: { level: SignalDriver<S7State, S7Op> }) {
               onPick={(value) => level.run({ kind: 'setDetector', value })}
             />
             <p className="hint">
-              FM 的包络恒定。β 在「卡森带宽 2(β+1)·fm 不超过 12 Hz」的前提下取最大档；fm ={' '}
-              {S7_MESSAGE} Hz。
+              FM 的包络恒定。β 在「卡森带宽 2(β+1)·fm 不超过 12 Hz」的前提下取最大档（本步答案 β ={' '}
+              {s7TargetBeta(state.fm)}）；fm = {state.fm} Hz。
             </p>
           </>
         )
@@ -177,13 +177,13 @@ function S7Stage({ level }: { level: SignalDriver<S7State, S7Op> }) {
             <tr>
               <td>AM</td>
               <td>幅度 / 包络</td>
-              <td>2·fm = {2 * S7_MESSAGE} Hz</td>
+              <td>2·fm = {2 * state.fm} Hz</td>
               <td>包络检波</td>
             </tr>
             <tr>
               <td>FM</td>
               <td>瞬时频率</td>
-              <td>卡森 ≈ {2 * (state.beta + 1) * S7_MESSAGE} Hz</td>
+              <td>卡森 ≈ {2 * (state.beta + 1) * state.fm} Hz</td>
               <td>鉴频器</td>
             </tr>
           </tbody>
@@ -195,7 +195,7 @@ function S7Stage({ level }: { level: SignalDriver<S7State, S7Op> }) {
 
 function S7Aside({ level }: { level: SignalDriver<S7State, S7Op> }) {
   const state = level.state
-  const bandwidth = state.kind === 'am' ? 2 * S7_MESSAGE : 2 * (state.beta + 1) * S7_MESSAGE
+  const bandwidth = state.kind === 'am' ? 2 * state.fm : 2 * (state.beta + 1) * state.fm
   return (
     <div className="side-block">
       <h3>混频器</h3>
@@ -206,7 +206,7 @@ function S7Aside({ level }: { level: SignalDriver<S7State, S7Op> }) {
         FM：<code>sin(2πfc t + β·sin(2πfm t))</code>
       </p>
       <p>
-        载波 <code>{state.carrier} Hz</code>，消息 <code>{S7_MESSAGE} Hz</code>，当前占用带宽约{' '}
+        载波 <code>{state.carrier} Hz</code>，消息 <code>{state.fm} Hz</code>，当前占用带宽约{' '}
         <code>{bandwidth} Hz</code>。
       </p>
       <p className="hint">

@@ -1,5 +1,10 @@
 import { describe, expect, it } from 'vitest'
-import { s7Modulation, s7Spectrum, s7Wave } from '../src/chapters/signal/s7-modulation'
+import {
+  s7Modulation,
+  s7Spectrum,
+  s7TargetBeta,
+  s7Wave,
+} from '../src/chapters/signal/s7-modulation'
 import { ASSIST_GUIDED, runToEnd } from '../src/core/machine'
 
 const SEED = 's7-test'
@@ -78,5 +83,23 @@ describe('S7 · 调制与解调', () => {
 
   it('同 seed 同状态', () => {
     expect(s7Modulation.init('x', ASSIST_GUIDED)).toEqual(s7Modulation.init('x', ASSIST_GUIDED))
+  })
+
+  it('seed 决定消息频率 fm（2 或 3 Hz），目标 β 由卡森带宽规则导出', () => {
+    const fms = new Set<number>()
+    for (const seed of ['a', 'b', 'c', 'd', 'e', 'f', 'g', 'h']) {
+      const init = s7Modulation.init(seed, ASSIST_GUIDED)
+      fms.add(init.fm)
+      expect([2, 3]).toContain(init.fm)
+      const run = runToEnd(s7Modulation, init)
+      expect(run.ok).toBe(true)
+      const end = run.states[run.states.length - 1]
+      expect(end?.beta).toBe(s7TargetBeta(init.fm))
+      expect(end?.revProbe?.verdict).toBe('yes')
+    }
+    // 两个 fm 都会出现：换题真的换题
+    expect(fms.size).toBe(2)
+    expect(s7TargetBeta(2)).toBe(2)
+    expect(s7TargetBeta(3)).toBe(1)
   })
 })

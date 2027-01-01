@@ -7,6 +7,7 @@ import {
   S8_N,
   s8Chain,
   s8Data,
+  s8Values,
 } from '../src/chapters/signal/s8-chain'
 import { ASSIST_GUIDED, runToEnd } from '../src/core/machine'
 import { cepstrumPeak, quantizeCode } from '../src/domains/dsp'
@@ -36,7 +37,7 @@ describe('S8 · 综合信号链', () => {
     expect(data.filtered).toHaveLength(S8_N)
     expect(data.peak).toBe(S8_F0)
     expect(data.f0).toBe(S8_F0)
-    expect(cepstrumPeak(data.filtered)).toBe(S8_F0)
+    expect(cepstrumPeak(data.filtered, 2)).toBe(S8_F0)
     // 滤波之后 27 Hz 干扰应该被明显压低
     const spectrum = data.spectrum
     expect((spectrum[8] as number) > (spectrum[27] as number) * 2).toBe(true)
@@ -86,20 +87,21 @@ describe('S8 · 综合信号链', () => {
     expect(wrong.misstep.message).toContain('fs / quefrency')
   })
 
-  it('量化码要玩家手算第一个（6 bit 下 0.7 → 44），其余 63 个靠授权机器代做', () => {
+  it('量化码要玩家手算第一个，其余 63 个靠授权机器代做', () => {
     const run = runToEnd(s8Chain, s8Chain.init(SEED, ASSIST_GUIDED))
     const index = run.ops.findIndex((op) => op.kind === 'quantize')
     const state = run.states[index]
     if (!state) throw new Error('no quantize state')
+    const expected = quantizeCode(s8Values(state)[0] as number, S8_BITS)
     const missing = s8Chain.step(state, { kind: 'quantize' })
     expect(missing.ok).toBe(false)
-    const wrong = s8Chain.step(state, { kind: 'quantize', value: 45 })
+    const wrong = s8Chain.step(state, { kind: 'quantize', value: expected + 1 })
     expect(wrong.ok).toBe(false)
     if (!wrong.ok) {
       expect(wrong.state.quantized).toBe(false)
-      expect(wrong.misstep.message).not.toContain('44')
+      expect(wrong.misstep.message).not.toContain(String(expected))
     }
-    const right = s8Chain.step(state, { kind: 'quantize', value: 44 })
+    const right = s8Chain.step(state, { kind: 'quantize', value: expected })
     expect(right.ok).toBe(true)
     if (right.ok) expect(right.state.quantized).toBe(true)
   })
@@ -112,5 +114,29 @@ describe('S8 · 综合信号链', () => {
 
   it('同 seed 同状态', () => {
     expect(s8Chain.init('x', ASSIST_GUIDED)).toEqual(s8Chain.init('x', ASSIST_GUIDED))
+  })
+
+  it('seed 决定噪声初相：换题换噪声，但主峰仍在 8、f0 仍可解', () => {
+    const codes = new Set<number>()
+    let okCount = 0
+    const seeds = Array.from({ length: 12 }, (_, i) => `seed-${i}`)
+    for (const seed of seeds) {
+      const init = s8Chain.init(seed, ASSIST_GUIDED)
+      expect(init.noise.every((v) => v >= 0 && v < 2 * Math.PI)).toBe(true)
+      codes.add(quantizeCode(s8Values(init)[0] as number, S8_BITS))
+      const run = runToEnd(s8Chain, init)
+      const end = run.states[run.states.length - 1]
+      if (
+        run.ok &&
+        end?.peak === S8_F0 &&
+        end?.f0 === S8_F0 &&
+        end?.revProbe?.verdict === 'partial'
+      ) {
+        okCount++
+      }
+    }
+    // 12 个种子全部可解，且首个量化码随种子变化（换题不是空转）
+    expect(okCount).toBe(seeds.length)
+    expect(codes.size).toBeGreaterThan(1)
   })
 })

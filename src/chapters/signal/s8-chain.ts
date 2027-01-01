@@ -9,6 +9,7 @@
  */
 
 import type { AssistConfig, Machine } from '../../core/machine'
+import { Rng } from '../../core/prng'
 import {
   cepstrumPeak,
   clamp,
@@ -33,6 +34,8 @@ import { fail, num, ok, probeLoss, referenceOf, residualText } from './common'
 export interface S8State extends SignalState {
   readonly fs: number
   readonly bits: number
+  /** 两个小幅噪声分量的初相（弧度）：由 seed 选，换题就是换一版噪声 */
+  readonly noise: readonly [number, number]
   readonly cutoff: number | null
   readonly sampled: boolean
   readonly quantized: boolean
@@ -73,12 +76,12 @@ export const S8_CUTOFF_CHOICES = [20, 40] as const
 
 /**
  * 连续信号：8 Hz 的脉冲串（声带）× 短声道 × 20 个样本的回声，
- * 再叠一个 27 Hz 干扰和一点点宽带噪声。
+ * 再叠一个 27 Hz 干扰和一点点宽带噪声（两个小幅正弦，初相由 seed 决定）。
  *
  * 脉冲串用"在整周期处出现冲激"来定义，所以在任意采样率下都能采到；
  * 64 Hz 采样时周期正好是 8 个样本，quefrency 就是 8。
  */
-export function s8RawAt(t: number): number {
+export function s8RawAt(t: number, noise: readonly [number, number] = [0, 0]): number {
   const period = 1 / S8_F0
   const pulse = (time: number) => {
     if (time < 0) return 0
@@ -92,18 +95,24 @@ export function s8RawAt(t: number): number {
       0.25 * pulse(t - 2 / S8_FS) +
       0.6 * pulse(t - 20 / S8_FS) +
       0.3 * Math.sin(2 * Math.PI * S8_INTERFERER * t) +
-      0.02 * Math.sin(2 * Math.PI * 3.3 * t) +
-      0.02 * Math.sin(2 * Math.PI * 11.7 * t))
+      0.02 * Math.sin(2 * Math.PI * 3.3 * t + noise[0]) +
+      0.02 * Math.sin(2 * Math.PI * 11.7 * t + noise[1]))
   )
 }
 
-function makeState(): S8State {
+function makeState(seed: string): S8State {
+  const rng = new Rng(`s8:${seed}`)
+  const noise: readonly [number, number] = [
+    (rng.nextInt(3600) / 3600) * 2 * Math.PI,
+    (rng.nextInt(3600) / 3600) * 2 * Math.PI,
+  ]
   return {
     phase: 0,
     mistakes: 0,
     finished: false,
     fs: S8_FS,
     bits: S8_BITS,
+    noise,
     cutoff: null,
     sampled: false,
     quantized: false,
@@ -119,7 +128,7 @@ function makeState(): S8State {
 }
 
 export function s8Samples(state: S8State): number[] {
-  return Array.from({ length: S8_N }, (_, n) => s8RawAt(n / state.fs))
+  return Array.from({ length: S8_N }, (_, n) => s8RawAt(n / state.fs, state.noise))
 }
 
 /** 量化前的 [0,1] 值：把 ±0.5 的信号抬到 [0,1] */
@@ -170,7 +179,8 @@ export interface S8Data {
 export function s8Data(state: S8State): S8Data {
   const filtered = s8Filtered(state)
   const spectrum = magnitudeSpectrum(filtered)
-  const peak = cepstrumPeak(filtered)
+  // quefrency 0 与 1 是 log 谱的平滑起伏（包络），不是周期结构：从 2 开始找主峰
+  const peak = cepstrumPeak(filtered, 2)
   return {
     samples: s8Samples(state),
     values: s8Values(state),
@@ -218,8 +228,8 @@ export function s8Probe(state: S8State): ReverseProbe {
 export const s8Chain: Machine<S8State, S8Op, void> = {
   id: 'signal.chain',
 
-  init(_seed: string, _assist: AssistConfig): S8State {
-    return makeState()
+  init(seed: string, _assist: AssistConfig): S8State {
+    return makeState(seed)
   },
 
   legal(state) {
@@ -353,8 +363,8 @@ export const s8Chain: Machine<S8State, S8Op, void> = {
       if (op.kind !== 'pickPeak') return fail(state, '现在在倒谱上找峰')
       const data = s8Data(state)
       if (op.index === data.peak) return ok({ ...state, peak: op.index, phase: 8 })
-      if (op.index === 0) {
-        return fail(state, 'quefrency 0 是频谱包络，不是周期结构。')
+      if (op.index === 0 || op.index === 1) {
+        return fail(state, `quefrency ${op.index} 是 log 谱的平滑起伏（包络），不是周期结构。`)
       }
       return fail(
         state,
@@ -480,7 +490,11 @@ export function describeS8(state: S8State): SignalView {
     )
   } else if (state.phase === 7) {
     rule.push(
-      { label: '当前状态', value: '倒谱已算好；第一个明显的周期峰就是基频周期' },
+      {
+        label: '当前状态',
+        value:
+          '倒谱已算好；quefrency 0、1 是 log 谱的平滑起伏，从 2 起看，第一个明显的周期峰就是基频周期',
+      },
       { label: '本步输入', value: '在 quefrency 轴上点主峰' },
       { label: '输出', value: '一个 quefrency' },
       { label: '状态怎么变', value: 'quefrency = 周期（样本数）；回声会出现在另一个峰' },

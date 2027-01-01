@@ -97,7 +97,7 @@ function SampleStage({
   const state = level.state
   const rawPoints = Array.from({ length: 513 }, (_, index) => {
     const t = index / 512
-    return { x: t, y: s8RawAt(t) }
+    return { x: t, y: s8RawAt(t, state.noise) }
   })
   const samplePoints = data.samples.map((value, index) => ({ x: index / state.fs, y: value }))
   const series: ScopeSeries[] = [
