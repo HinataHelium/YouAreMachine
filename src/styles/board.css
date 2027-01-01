@@ -1,0 +1,142 @@
+/** board.css —— 由原 styles.css 按章节拆分（行 2044-2185）。 */
+/* ---------- 板块与规划 ---------- */
+
+.boards {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(190px, 1fr));
+  gap: 10px;
+}
+
+.planned {
+  border: 1px dashed var(--line);
+  background: rgba(6, 19, 27, 0.5);
+  padding: 12px 16px;
+}
+
+.planned > summary {
+  cursor: pointer;
+  font-size: 12px;
+  letter-spacing: 0.1em;
+  color: var(--ink-dim);
+}
+
+.planned > summary:hover {
+  color: var(--cyan);
+}
+
+.planned-body {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  margin-top: 14px;
+}
+
+.planned-group {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.planned-board {
+  font-size: 10px;
+  letter-spacing: 0.16em;
+  color: var(--cyan);
+}
+
+.planned-chips {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+
+.planned-chip {
+  font-size: 10.5px;
+  color: var(--ink-dim);
+  border: 1px solid var(--line-soft);
+  padding: 2px 8px;
+  border-radius: 999px;
+}
+
+.planned-chip b {
+  color: var(--line);
+  font-weight: 400;
+  margin-right: 5px;
+  letter-spacing: 0.08em;
+}
+
+/* ---------- 游玩声明 ---------- */
+
+.notice {
+  border: 1px solid rgba(240, 180, 41, 0.35);
+  border-left: 3px solid var(--amber);
+  background: linear-gradient(180deg, rgba(240, 180, 41, 0.06), rgba(5, 15, 22, 0.5));
+  padding: 18px 22px;
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+
+.notice-head {
+  display: flex;
+  align-items: baseline;
+  gap: 12px;
+  flex-wrap: wrap;
+  border-bottom: 1px solid rgba(240, 180, 41, 0.2);
+  padding-bottom: 10px;
+}
+
+.notice-badge {
+  font-size: 11px;
+  letter-spacing: 0.24em;
+  color: var(--amber);
+}
+
+.notice-sub {
+  font-size: 10.5px;
+  color: var(--ink-dim);
+  letter-spacing: 0.06em;
+}
+
+.notice p {
+  margin: 0;
+  font-size: 13px;
+  line-height: 1.85;
+  color: var(--ink-dim);
+}
+
+.notice strong {
+  color: var(--ink);
+  font-weight: 500;
+}
+
+.notice p.notice-lead {
+  font-size: 15px;
+  color: #eaf7fb;
+}
+
+.notice-list {
+  margin: 0;
+  padding-left: 20px;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  font-size: 12.5px;
+  color: var(--ink-dim);
+  line-height: 1.8;
+}
+
+.notice p.notice-foot {
+  border-top: 1px solid rgba(240, 180, 41, 0.2);
+  padding-top: 10px;
+  color: var(--ink);
+}
+
+@media (max-width: 720px) {
+  .notice {
+    padding: 14px 16px;
+  }
+
+  .notice p {
+    font-size: 12.5px;
+  }
+}

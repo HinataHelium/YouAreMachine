@@ -1,0 +1,39 @@
+/** chacha.css —— 由原 styles.css 按章节拆分（行 2186-2224）。 */
+/* ---------- ChaCha20 ---------- */
+
+.chacha-grid {
+  display: grid;
+  grid-template-columns: repeat(4, 1fr);
+  gap: 6px;
+  max-width: 420px;
+}
+
+.chacha-cell {
+  font-family: var(--mono);
+  font-size: 11.5px;
+  padding: 10px 0;
+  border: 1px solid var(--line-soft);
+  background: rgba(4, 18, 26, 0.8);
+  color: var(--ink-dim);
+  cursor: pointer;
+  position: relative;
+}
+
+.chacha-cell:hover {
+  border-color: var(--cyan);
+}
+
+.chacha-cell.is-picked {
+  border-color: var(--cyan);
+  background: rgba(79, 227, 208, 0.16);
+  color: var(--cyan);
+}
+
+.chacha-cell em {
+  position: absolute;
+  top: 2px;
+  right: 5px;
+  font-size: 8.5px;
+  font-style: normal;
+  color: var(--amber);
+}

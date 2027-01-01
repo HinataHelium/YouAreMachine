@@ -3,6 +3,7 @@ import { type A4State, a4KeySchedule, preview } from '../chapters/a4-key-schedul
 import { toHex } from '../core/hex'
 import { ASSIST_GUIDED } from '../core/machine'
 import { Blueprint } from './Blueprint'
+import { WordInput } from './inputs'
 import { SboxTable } from './SboxTable'
 import { Callout, HexInput, Progress, Recap, randomSeed } from './shared'
 
@@ -296,51 +297,6 @@ function WordChip({
     <div className={`word-chip${tone ? ` is-${tone}` : ''}`}>
       <span className="word-label">{label}</span>
       <code>{toHex(word)}</code>
-    </div>
-  )
-}
-
-function WordInput({
-  label,
-  value,
-  onChange,
-  onSubmit,
-}: {
-  label: string
-  value: string
-  onChange: (next: string) => void
-  onSubmit: () => void
-}) {
-  const clean = value
-    .replace(/[^0-9a-fA-F]/g, '')
-    .slice(0, 8)
-    .toLowerCase()
-  const groups = clean.match(/../g) ?? []
-  return (
-    <div className="word-input">
-      <label className="hex-field">
-        <span>{label}</span>
-        <input
-          className="hex-input hex-input-wide"
-          value={clean}
-          placeholder="00000000"
-          spellCheck={false}
-          inputMode="text"
-          onChange={(event) => onChange(event.target.value)}
-          onKeyDown={(event) => {
-            if (event.key === 'Enter') onSubmit()
-          }}
-        />
-      </label>
-      <span className="word-preview">{groups.length > 0 ? groups.join(' ') : '8 位十六进制'}</span>
-      <button
-        type="button"
-        className="btn btn-primary"
-        onClick={onSubmit}
-        disabled={clean.length !== 8}
-      >
-        填入
-      </button>
     </div>
   )
 }

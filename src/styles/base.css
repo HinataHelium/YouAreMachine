@@ -1,0 +1,49 @@
+/** base.css —— 由原 styles.css 按章节拆分（行 1-49）。 */
+:root {
+  --bg: #050f16;
+  --bg-soft: #0a1a24;
+  --line: #14384a;
+  --line-soft: #0f2a38;
+  --ink: #c9e6ef;
+  --ink-dim: #6f95a5;
+  --cyan: #4fe3d0;
+  --amber: #f0b429;
+  --red: #ff6b6b;
+  --mono: ui-monospace, "SF Mono", "Cascadia Mono", "JetBrains Mono", Consolas, monospace;
+  color-scheme: dark;
+}
+
+* {
+  box-sizing: border-box;
+}
+
+html,
+body {
+  margin: 0;
+  min-height: 100%;
+  background: var(--bg);
+  color: var(--ink);
+  font-family: var(--mono);
+  font-size: 15px;
+  line-height: 1.65;
+}
+
+body {
+  background-image:
+    linear-gradient(rgba(20, 56, 74, 0.35) 1px, transparent 1px),
+    linear-gradient(90deg, rgba(20, 56, 74, 0.35) 1px, transparent 1px),
+    radial-gradient(circle at 20% 0%, rgba(79, 227, 208, 0.08), transparent 55%);
+  background-size:
+    32px 32px,
+    32px 32px,
+    100% 100%;
+}
+
+.shell {
+  max-width: 1120px;
+  margin: 0 auto;
+  padding: 48px 24px 72px;
+  display: flex;
+  flex-direction: column;
+  gap: 36px;
+}

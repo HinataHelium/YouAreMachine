@@ -9,6 +9,7 @@ import {
 } from '../chapters/a7-decrypt'
 import { toHex } from '../core/hex'
 import { ASSIST_GUIDED } from '../core/machine'
+import { WordInput } from './inputs'
 import { Matrix } from './Matrix'
 import { SboxTable } from './SboxTable'
 import { Callout, Progress, Recap, randomSeed } from './shared'
@@ -130,7 +131,7 @@ export function A7Level({ onExit }: { onExit: () => void }) {
                     kind={step.kind}
                     roundKey={state.roundKeys[step.round] ?? []}
                   />
-                  <QuadInput
+                  <WordInput
                     label="4 个结果"
                     value={text}
                     onChange={setText}
@@ -139,6 +140,7 @@ export function A7Level({ onExit }: { onExit: () => void }) {
                       run({ kind: 'step', values: parsed })
                     }}
                     ready={parsed !== null}
+                    previewHint="按格子顺序，共 8 位十六进制"
                   />
                 </>
               )}
@@ -251,50 +253,6 @@ function InvMixFormula({ state, cell }: { state: readonly number[]; cell: number
         </span>
       ))}
     </span>
-  )
-}
-
-function QuadInput({
-  label,
-  value,
-  onChange,
-  onSubmit,
-  ready,
-}: {
-  label: string
-  value: string
-  onChange: (next: string) => void
-  onSubmit: () => void
-  ready: boolean
-}) {
-  const clean = value
-    .replace(/[^0-9a-fA-F]/g, '')
-    .slice(0, 8)
-    .toLowerCase()
-  const groups = clean.match(/../g) ?? []
-  return (
-    <div className="word-input">
-      <label className="hex-field">
-        <span>{label}</span>
-        <input
-          className="hex-input hex-input-wide"
-          value={clean}
-          placeholder="00000000"
-          spellCheck={false}
-          inputMode="text"
-          onChange={(event) => onChange(event.target.value)}
-          onKeyDown={(event) => {
-            if (event.key === 'Enter') onSubmit()
-          }}
-        />
-      </label>
-      <span className="word-preview">
-        {groups.length > 0 ? groups.join(' ') : '按格子顺序，共 8 位十六进制'}
-      </span>
-      <button type="button" className="btn btn-primary" onClick={onSubmit} disabled={!ready}>
-        填入
-      </button>
-    </div>
   )
 }
 

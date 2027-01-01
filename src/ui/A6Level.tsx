@@ -2,6 +2,7 @@ import { useState } from 'react'
 import { A6_ROUNDS, A6_SCHEDULE, a6Cipher, spotCells } from '../chapters/a6-cipher'
 import { toHex } from '../core/hex'
 import { ASSIST_GUIDED, runToEnd } from '../core/machine'
+import { WordInput } from './inputs'
 import { Matrix } from './Matrix'
 import { SboxTable } from './SboxTable'
 import { Callout, Progress, Recap, randomSeed } from './shared'
@@ -134,7 +135,13 @@ export function A6Level({ onExit }: { onExit: () => void }) {
             <>
               <p className="hint">对下面 4 格分别查 S-box，按格子的顺序填 4 个字节。</p>
               <SpotGrid state={state.state} spots={spots} kind="sub" />
-              <QuadInput label="4 个结果" value={text} onChange={setText} onSubmit={submitLayer} />
+              <WordInput
+                label="4 个结果"
+                value={text}
+                onChange={setText}
+                onSubmit={submitLayer}
+                previewHint="按格子顺序，共 8 位十六进制"
+              />
             </>
           ) : null}
 
@@ -142,7 +149,13 @@ export function A6Level({ onExit }: { onExit: () => void }) {
             <>
               <p className="hint">把当前状态和轮密钥 {round} 逐字节异或，填下面 4 格。</p>
               <SpotGrid state={state.state} spots={spots} kind="ark" roundKey={roundKey} />
-              <QuadInput label="4 个结果" value={text} onChange={setText} onSubmit={submitLayer} />
+              <WordInput
+                label="4 个结果"
+                value={text}
+                onChange={setText}
+                onSubmit={submitLayer}
+                previewHint="按格子顺序，共 8 位十六进制"
+              />
             </>
           ) : null}
 
@@ -150,7 +163,13 @@ export function A6Level({ onExit }: { onExit: () => void }) {
             <>
               <p className="hint">每列在 GF(2⁸) 上乘固定矩阵。下面 4 格各来自不同的一列。</p>
               <SpotGrid state={state.state} spots={spots} kind="mix" />
-              <QuadInput label="4 个结果" value={text} onChange={setText} onSubmit={submitLayer} />
+              <WordInput
+                label="4 个结果"
+                value={text}
+                onChange={setText}
+                onSubmit={submitLayer}
+                previewHint="按格子顺序，共 8 位十六进制"
+              />
             </>
           ) : null}
 
@@ -256,53 +275,6 @@ function MixFormula({ state, cell }: { state: readonly number[]; cell: number })
       ))}
       <span className="spot-note">（先算每项乘积，再把 4 个结果异或）</span>
     </span>
-  )
-}
-
-function QuadInput({
-  label,
-  value,
-  onChange,
-  onSubmit,
-}: {
-  label: string
-  value: string
-  onChange: (next: string) => void
-  onSubmit: () => void
-}) {
-  const clean = value
-    .replace(/[^0-9a-fA-F]/g, '')
-    .slice(0, 8)
-    .toLowerCase()
-  const groups = clean.match(/../g) ?? []
-  return (
-    <div className="word-input">
-      <label className="hex-field">
-        <span>{label}</span>
-        <input
-          className="hex-input hex-input-wide"
-          value={clean}
-          placeholder="00000000"
-          spellCheck={false}
-          inputMode="text"
-          onChange={(event) => onChange(event.target.value)}
-          onKeyDown={(event) => {
-            if (event.key === 'Enter') onSubmit()
-          }}
-        />
-      </label>
-      <span className="word-preview">
-        {groups.length > 0 ? groups.join(' ') : '按格子顺序，共 8 位十六进制'}
-      </span>
-      <button
-        type="button"
-        className="btn btn-primary"
-        onClick={onSubmit}
-        disabled={clean.length !== 8}
-      >
-        填入
-      </button>
-    </div>
   )
 }
 

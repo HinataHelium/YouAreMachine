@@ -1,0 +1,356 @@
+/** lab.css —— 由原 styles.css 按章节拆分（行 3431-3786）。 */
+/* ---------- 机器执行 · C / P 章仪表 ---------- */
+
+.lab-shell .sig-loss li.is-hand {
+  border-left-color: rgba(79, 227, 208, 0.55);
+}
+
+.lab-shell .sig-loss li.is-auto {
+  border-left-color: rgba(240, 180, 41, 0.55);
+}
+
+.lab-card {
+  border: 1px solid rgba(79, 227, 208, 0.22);
+  background: rgba(7, 29, 41, 0.72);
+  padding: 16px 18px;
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+}
+
+.lab-card-head {
+  display: flex;
+  align-items: baseline;
+  gap: 14px;
+  flex-wrap: wrap;
+}
+
+.lab-card-head h3 {
+  margin: 0;
+  font-size: 15px;
+  color: var(--ink);
+}
+
+.lab-hex-form {
+  display: flex;
+  align-items: flex-end;
+  gap: 12px;
+  flex-wrap: wrap;
+}
+
+.lab-word-grid {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 8px;
+}
+
+.lab-word-col {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.lab-word-col-label {
+  font-size: 10px;
+  letter-spacing: 0.08em;
+  color: var(--ink-dim);
+  text-align: center;
+}
+
+.lab-word-cell {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 2px;
+  padding: 7px 9px;
+  border: 1px solid rgba(79, 227, 208, 0.16);
+  background: rgba(4, 20, 29, 0.7);
+  color: var(--ink);
+  text-align: left;
+  font: inherit;
+}
+
+.lab-word-cell.is-active {
+  border-color: var(--cyan);
+  background: rgba(79, 227, 208, 0.1);
+}
+
+.lab-word-cell.is-changed {
+  border-color: rgba(240, 180, 41, 0.6);
+}
+
+.lab-word-cell.is-empty code {
+  color: var(--ink-dim);
+}
+
+.lab-word-index,
+.lab-word-origin {
+  font-size: 10px;
+  color: var(--ink-dim);
+}
+
+.lab-word-cell code {
+  font-size: 13px;
+  letter-spacing: 0.04em;
+  color: var(--cyan);
+  white-space: nowrap;
+}
+
+.lab-word-cell.is-empty code {
+  color: var(--ink-dim);
+}
+
+.lab-byte-ribbon {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  flex-wrap: wrap;
+}
+
+.lab-byte-label {
+  font-size: 11px;
+  color: var(--ink-dim);
+}
+
+.lab-byte {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 1px;
+  padding: 5px 10px;
+  border: 1px solid rgba(79, 227, 208, 0.22);
+  background: rgba(4, 20, 29, 0.8);
+}
+
+.lab-byte span,
+.lab-byte small {
+  font-size: 10px;
+  color: var(--ink-dim);
+}
+
+.lab-byte code {
+  font-size: 14px;
+  color: var(--amber);
+}
+
+.lab-regs {
+  display: flex;
+  gap: 10px;
+  flex-wrap: wrap;
+}
+
+.lab-reg {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 8px 12px;
+  border: 1px solid rgba(79, 227, 208, 0.18);
+  background: rgba(4, 20, 29, 0.75);
+}
+
+.lab-reg.is-active {
+  border-color: var(--cyan);
+  background: rgba(79, 227, 208, 0.1);
+}
+
+.lab-reg-name {
+  font-size: 11px;
+  color: var(--ink-dim);
+}
+
+.lab-reg code {
+  font-size: 14px;
+  color: var(--cyan);
+}
+
+.lab-reg-flag {
+  font-size: 10px;
+  color: var(--amber);
+}
+
+.lab-bitlane {
+  display: grid;
+  grid-template-columns: repeat(16, minmax(0, 1fr));
+  gap: 4px;
+}
+
+.lab-bit {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 1px;
+  padding: 4px 0;
+  border: 1px solid rgba(79, 227, 208, 0.14);
+  background: rgba(4, 20, 29, 0.75);
+  color: var(--ink-dim);
+}
+
+.lab-bit-index {
+  font-size: 9px;
+  color: var(--ink-dim);
+}
+
+.lab-bit b {
+  font-size: 12px;
+  font-weight: 600;
+}
+
+.lab-bit.is-one {
+  color: var(--cyan);
+  border-color: rgba(79, 227, 208, 0.4);
+}
+
+.lab-bit.is-flipped {
+  background: rgba(240, 180, 41, 0.2);
+  border-color: var(--amber);
+  color: var(--amber);
+}
+
+.lab-bit.is-masked {
+  outline: 1px solid rgba(240, 180, 41, 0.45);
+}
+
+.lab-subhead {
+  font-size: 11px;
+  letter-spacing: 0.06em;
+  color: var(--ink-dim);
+  margin-top: 4px;
+}
+
+.lab-bit-strip {
+  display: flex;
+  gap: 6px;
+  flex-wrap: wrap;
+}
+
+.lab-bit-cell {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  min-width: 30px;
+  padding: 4px 0;
+  border: 1px solid rgba(79, 227, 208, 0.16);
+  background: rgba(4, 20, 29, 0.75);
+}
+
+.lab-bit-cell small {
+  font-size: 9px;
+  color: var(--ink-dim);
+}
+
+.lab-bit-cell.is-one {
+  border-color: var(--cyan);
+  color: var(--cyan);
+}
+
+.lab-bit-cell.is-zero {
+  border-color: rgba(240, 180, 41, 0.5);
+  color: var(--amber);
+}
+
+.lab-mono,
+.lab-hex-stream,
+.lab-math code {
+  font-family: var(--mono);
+  font-size: 12px;
+  color: var(--ink);
+  margin: 0;
+  line-height: 1.8;
+  word-break: break-all;
+}
+
+.lab-math {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+
+.lab-word-list {
+  display: flex;
+  gap: 6px;
+  flex-wrap: wrap;
+}
+
+.lab-chip {
+  padding: 3px 7px;
+  border: 1px solid rgba(79, 227, 208, 0.18);
+  background: rgba(4, 20, 29, 0.7);
+  font-family: var(--mono);
+  font-size: 11px;
+  color: var(--ink-dim);
+}
+
+.lab-stage-row {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 8px;
+}
+
+.lab-stage-box {
+  padding: 8px 10px;
+  border: 1px solid rgba(79, 227, 208, 0.16);
+  background: rgba(4, 20, 29, 0.7);
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+}
+
+.lab-stage-box span {
+  font-size: 10px;
+  color: var(--ink-dim);
+}
+
+.lab-stage-box code {
+  font-size: 12px;
+  color: var(--ink-dim);
+}
+
+.lab-stage-box.is-active {
+  border-color: var(--cyan);
+  background: rgba(79, 227, 208, 0.1);
+}
+
+.lab-stage-box.is-active code {
+  color: var(--cyan);
+}
+
+.lab-cache-grid {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.lab-cache-line {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 7px 10px;
+  border: 1px solid rgba(79, 227, 208, 0.16);
+  background: rgba(4, 20, 29, 0.72);
+  font-family: var(--mono);
+  font-size: 11px;
+  color: var(--ink-dim);
+}
+
+.lab-cache-line span {
+  min-width: 52px;
+  color: var(--ink-dim);
+}
+
+.lab-cache-line b {
+  font-weight: 500;
+  color: var(--ink);
+  word-break: break-all;
+}
+
+.lab-cache-bar {
+  flex: 1;
+  height: 10px;
+  background: rgba(79, 227, 208, 0.08);
+  border: 1px solid rgba(79, 227, 208, 0.18);
+}
+
+.lab-cache-fill {
+  height: 100%;
+  background: rgba(240, 180, 41, 0.65);
+}
