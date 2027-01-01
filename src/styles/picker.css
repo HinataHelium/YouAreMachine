@@ -63,7 +63,8 @@
   gap: 0;
 }
 
-.level-body {
+/* 卡片内部的正文区（注意：必须限定在 .level-card 下，不能覆盖关卡页的 .level-body 两栏网格） */
+.level-card .level-body {
   display: flex;
   flex-direction: column;
   align-items: flex-start;

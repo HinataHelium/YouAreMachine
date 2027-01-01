@@ -132,7 +132,7 @@ src/
 ├─ domains/prng/    纯实现：LCG、Xorshift、PCG、MT19937、逆位运算、玩具 MT
 ├─ domains/         另含 speech / net / lang / rec / ai / ecc 纯域实现
 ├─ chapters/        每关一个 Machine：a0…a9、signal/s0…s8、speech/v0…v4、net/n0…n4、sys/k0…k3、lang/l0…l3、rec/m0…m7、ai/t0…t3+b0…b2+r0…r2、ecc/e0…e6、lab/c0…c4 + p0…p4 + registry.ts
-├─ styles/          分段样式：base · home · core · aes · cipher · board · chacha · signal · lab · picker（由 styles.css @import 依次汇总）
+├─ styles/          分段样式：base · home · core · aes · cipher · board · chacha · signal · lab · picker · responsive（由 styles.css @import 依次汇总）
 └─ ui/
    ├─ 关卡：A0–A9、S0–S8（signal/）、V0–V4（speech/）、N0–N4（net/）、K0–K3（sys/）、L0–L3（lang/）、M0–M7（rec/）、T/B/R（ai/）、E0–E6（ecc/）、C0–C4 + P0–P4（lab/）
    ├─ 通用部件：Matrix · SboxTable · BitXor · ShiftBoard · Blueprint · PowerTable · inputs（WordInput）
@@ -342,10 +342,11 @@ tests/              每关一个 .test.ts + render.test.tsx（SSR 冒烟）+ int
 - 推荐算法 M0–M7 落地：纯域在 `src/domains/rec`（cosine/jaccard、user/item-CF 预测、MF 点积预测、一步 SGD、一步 BPR、NDCG、IPS 校正、全库均值、反馈循环）；八关全部手填中间值：M0 把相似度拆成五个整数部件，M1/M2 邻居编号 + 加权分子分母 + 预测，M3 点积→预测→误差，M4 误差 + 四个新分量，M5 x + 查 σ 表 + 六个新分量，M6 五个 gain + DCG/IDCG/NDCG（log2 查表），M7 全库均值 + IPS 校正 CTR + 反馈循环增量。终局与域函数逐项对拍（带容差）。
 - AI 板块十关落地：纯域在 `src/domains/ai`（打分排序、softmax/exp ROM、attendOut、多头切分、正弦 PE、layerNorm、单神经元/2-1-1 网络反向、SGD/Momentum/Adam、折扣回报/Bellman 备份/Q 更新、策略梯度）；T 组注意力与前向、B 组链式法则（含 ReLU 关断变体）、R 组回报与更新，全部手填中间值，σ/exp/sin/偏修正/√ 都是界面 ROM 表；固定参数变体保证手算友好（整数、半整数、0.125 的倍数）。
 - 椭圆曲线七关落地：纯域在 `src/domains/ecc`（mod/inv、F17 点加/倍点/标量乘、点枚举、阶、实数弦、ECDSA 签名/验证、nonce 重用恢复）；E0 实数弦 → E1 F17 逐 x 计数 → E2 割线/切线 → E3 double-and-add → E4 ECDH → E5 ECDSA（签名 w=k⁻¹ 与验证 ws=s⁻¹ 分开填）→ E6 三个陷阱。全部手填数值，模 17 / 模 19 逆元表为界面 ROM。踩坑：ECDSA 验证误用 k⁻¹ 应当用 s⁻¹，补 ws 一步并换掉 s≡0 的退化变体。
+- 移动端适配：新增 `src/styles/responsive.css`（最后加载），断点 900 / 760 / 640 / 420 + `pointer: coarse`；≤640 表单单列、输入框 16px 防 iOS 缩放、按钮整行、S-box 16×16 收进一屏、卡片与阶段两列、宽表在卡片内横向滑动；≤420 板块/关卡单列。同时修掉一个历史类名碰撞：`picker.css` 里关卡卡片内部的 `.level-body` 曾全局覆盖关卡页的两栏网格，现已限定为 `.level-card .level-body`（桌面关卡页恢复 stage + aside 两栏）。用无头 Chrome 在 390 / 1280 视口实测 `scrollWidth === innerWidth` 且无元素溢出。
 
 ## 11 · 下一步建议
 
-现存关卡已全部对齐 §2.0，**八个板块 72 关全部可玩，占位清零**；v1.0.0 已把 §9 技术债清掉一轮（样式拆分、共用输入、S7/S8 seed、jsdom 点击路径测试、首页与 meta 收尾）。
+现存关卡已全部对齐 §2.0，**八个板块 72 关全部可玩，占位清零**；v1.0.0 已把 §9 技术债清掉一轮（样式拆分、共用输入、S7/S8 seed、jsdom 点击路径测试、首页与 meta 收尾、移动端适配）。
 
 后续可选增强（不影响 1.0.0 可发布）：
 
